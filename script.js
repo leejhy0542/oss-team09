@@ -44,6 +44,23 @@ const elements = {
   shoppingItemName: document.querySelector("#shopping-item-name"),
   shoppingCount: document.querySelector("#shopping-count"),
   shoppingList: document.querySelector("#shopping-list"),
+  featureMenu: document.querySelector("#feature-menu"),
+  dashboardGrid: document.querySelector("#dashboard-grid"),
+  featurePageHeader: document.querySelector("#feature-page-header"),
+  featurePageKicker: document.querySelector("#feature-page-kicker"),
+  featurePageTitle: document.querySelector("#feature-page-title"),
+  roomEntry: document.querySelector("#room-entry"),
+  createRoom: document.querySelector("#create-room"),
+  createdRoom: document.querySelector("#created-room"),
+  createdRoomCode: document.querySelector("#created-room-code"),
+  copyRoomCode: document.querySelector("#copy-room-code"),
+  enterCreatedRoom: document.querySelector("#enter-created-room"),
+  joinRoomForm: document.querySelector("#join-room-form"),
+  roomCodeInput: document.querySelector("#room-code-input"),
+  roomEntryNotice: document.querySelector("#room-entry-notice"),
+  topbarRoom: document.querySelector("#topbar-room"),
+  activeRoomCode: document.querySelector("#active-room-code"),
+  leaveRoom: document.querySelector("#leave-room"),
 };
 
 let members = [];
@@ -55,6 +72,7 @@ let shoppingList = [];
 let settlement;
 let groceryDraftItems = [];
 let fridgeStats = [];
+let activeRoomCode = "";
 // 주인 칸을 직접 바꿨는지. 안 바꿨으면 결제한 사람을 따라간다.
 let groceryOwnerTouched = false;
 
@@ -679,6 +697,124 @@ function render() {
   renderShoppingList();
 }
 
+function generateRoomCode() {
+  const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const values = new Uint32Array(6);
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(values);
+  } else {
+    values.forEach((_, index) => {
+      values[index] = Math.floor(Math.random() * characters.length);
+    });
+  }
+  return Array.from(values, (value) => characters[value % characters.length]).join("");
+}
+
+function enterRoom(code) {
+  activeRoomCode = code.toUpperCase();
+  localStorage.setItem("moasseum-active-room", activeRoomCode);
+  window.location.hash = "";
+  elements.roomEntryNotice.textContent = "";
+  showFeaturePage();
+}
+
+function showFeaturePage() {
+  const route = window.location.hash.replace("#", "");
+  const routes = {
+    expenses: {
+      kicker: "EXPENSE & SETTLEMENT",
+      title: "공동 비용 및 정산",
+    },
+    fridge: {
+      kicker: "FOOD & FRIDGE",
+      title: "식품 및 냉장고",
+    },
+    household: {
+      kicker: "SHOPPING & ROOMMATES",
+      title: "장보기 및 구성원",
+    },
+  };
+
+  if (!activeRoomCode) {
+    elements.roomEntry.hidden = false;
+    elements.featureMenu.hidden = true;
+    elements.featurePageHeader.hidden = true;
+    elements.dashboardGrid.hidden = true;
+    elements.topbarRoom.hidden = true;
+    window.scrollTo({ top: 0 });
+    return;
+  }
+
+  elements.topbarRoom.hidden = false;
+  elements.activeRoomCode.textContent = activeRoomCode;
+  elements.roomEntry.hidden = true;
+
+  if (!routes[route]) {
+    elements.featureMenu.hidden = false;
+    elements.featurePageHeader.hidden = true;
+    elements.dashboardGrid.hidden = true;
+    window.scrollTo({ top: 0 });
+    return;
+  }
+
+  elements.featureMenu.hidden = true;
+  elements.featurePageHeader.hidden = false;
+  elements.dashboardGrid.hidden = false;
+  elements.featurePageKicker.textContent = routes[route].kicker;
+  elements.featurePageTitle.textContent = routes[route].title;
+
+  const expenseCard = document.querySelector(".expense-card");
+  const groceryCard = document.querySelector(".grocery-card");
+  const settlementCard = document.querySelector(".settlement-card");
+  const historyCard = document.querySelector(".history-card");
+  const monthlyCard = document.querySelector(".monthly-summary-card");
+  const fridgeCard = document.querySelector(".fridge-card");
+  const fridgeStatsCard = document.querySelector(".fridge-stats-card");
+  const shoppingCard = document.querySelector(".shopping-card");
+  const membersCard = document.querySelector(".members-card");
+  const formGrid = document.querySelector(".shopping-form-grid");
+
+  [
+    expenseCard,
+    groceryCard,
+    settlementCard,
+    historyCard,
+    monthlyCard,
+    fridgeCard,
+    fridgeStatsCard,
+    shoppingCard,
+    membersCard,
+  ].forEach((card) => {
+    if (card) card.hidden = true;
+  });
+
+  if (route === "expenses") {
+    formGrid.classList.add("expense-route");
+    formGrid.classList.remove("fridge-route");
+    formGrid.hidden = false;
+    groceryCard.hidden = true;
+    expenseCard.hidden = false;
+    settlementCard.hidden = false;
+    historyCard.hidden = false;
+    monthlyCard.hidden = false;
+  } else if (route === "fridge") {
+    formGrid.classList.add("fridge-route");
+    formGrid.classList.remove("expense-route");
+    formGrid.hidden = false;
+    expenseCard.hidden = true;
+    groceryCard.hidden = false;
+    fridgeCard.hidden = false;
+    fridgeStatsCard.hidden = false;
+  } else {
+    formGrid.classList.remove("expense-route", "fridge-route");
+    formGrid.hidden = true;
+    shoppingCard.hidden = false;
+    membersCard.hidden = false;
+  }
+
+  window.scrollTo({ top: 0 });
+}
+
 elements.memberList.addEventListener("input", (event) => {
   if (!(event.target instanceof HTMLInputElement)) {
     return;
@@ -883,4 +1019,60 @@ elements.clearExpenses.addEventListener("click", () => {
   void runApiAction(() => api.clearExpenses());
 });
 
+elements.createRoom.addEventListener("click", () => {
+  const code = generateRoomCode();
+  elements.createdRoomCode.textContent = code;
+  elements.createdRoom.hidden = false;
+  elements.roomEntryNotice.textContent = "새 방 코드가 생성되었습니다.";
+});
+
+elements.copyRoomCode.addEventListener("click", async () => {
+  const code = elements.createdRoomCode.textContent;
+  try {
+    await navigator.clipboard.writeText(code);
+    elements.roomEntryNotice.textContent = "방 코드를 복사했습니다.";
+  } catch {
+    elements.roomEntryNotice.textContent = `방 코드: ${code}`;
+  }
+});
+
+elements.enterCreatedRoom.addEventListener("click", () => {
+  const code = elements.createdRoomCode.textContent;
+  if (code) enterRoom(code);
+});
+
+elements.joinRoomForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const code = elements.roomCodeInput.value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    elements.roomEntryNotice.textContent = "방 코드는 영문과 숫자 6자리로 입력해 주세요.";
+    elements.roomCodeInput.focus();
+    return;
+  }
+  enterRoom(code);
+});
+
+elements.roomCodeInput.addEventListener("input", () => {
+  elements.roomCodeInput.value = elements.roomCodeInput.value
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
+});
+
+elements.leaveRoom.addEventListener("click", () => {
+  activeRoomCode = "";
+  localStorage.removeItem("moasseum-active-room");
+  window.location.hash = "";
+  elements.createdRoom.hidden = true;
+  elements.joinRoomForm.reset();
+  showFeaturePage();
+});
+
+activeRoomCode =
+  (localStorage.getItem("moasseum-active-room") || "")
+    .trim()
+    .toUpperCase();
+
 void refreshState().catch((error) => showNotice(error.message));
+window.addEventListener("hashchange", showFeaturePage);
+showFeaturePage();
