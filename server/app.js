@@ -110,6 +110,9 @@ export function createApp({ store, llm, now = () => new Date() }) {
         category: input.category,
         payer: input.payer,
         participants: input.participants,
+        ...(input.splitPercentages === undefined
+          ? {}
+          : { splitPercentages: input.splitPercentages }),
         groceryItems: [],
         createdAt,
       };

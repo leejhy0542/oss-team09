@@ -183,8 +183,10 @@
               <select id="payer" name="payer" class="text-input select-input"></select>
 
               <fieldset class="participant-fieldset">
-                <legend class="field-label">정산 포함 인원</legend>
+                <legend class="field-label">정산 포함 인원 및 비율</legend>
+                <p class="field-hint">참여자 비율을 직접 입력해 주세요. 합계가 100%여야 해요.</p>
                 <div id="split-participants" class="participant-options"></div>
+                <p id="split-total" class="split-total" aria-live="polite"></p>
               </fieldset>
 
               <button class="primary-button" type="submit">정산에 추가하기 <span aria-hidden="true">→</span></button>

@@ -715,13 +715,27 @@ a:focus-visible {
 }
 
 .participant-options {
+  display: grid;
+  gap: 7px;
+}
+
+.participant-option {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 9px;
+  border: 1px solid #edf0ec;
+  border-radius: 9px;
 }
 
 .participant-chip {
   position: relative;
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  cursor: pointer;
 }
 
 .participant-chip input {
@@ -755,6 +769,43 @@ a:focus-visible {
 .participant-chip input:focus-visible + span {
   outline: 3px solid rgb(73 145 103 / 32%);
   outline-offset: 2px;
+}
+
+.split-percent-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #78867b;
+  font-size: 12px;
+}
+
+.split-percent-input {
+  width: 82px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid #e4e9e3;
+  border-radius: 7px;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.split-percent-input:disabled {
+  background: #f5f6f4;
+  color: #aab2ab;
+}
+
+.split-total {
+  margin: 8px 0 0;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.split-total.is-invalid {
+  color: #a34a3b;
 }
 
 .primary-button {

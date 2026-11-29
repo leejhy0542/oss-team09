@@ -26,6 +26,7 @@ const elements = {
   fridgeStats: document.querySelector("#fridge-stats"),
   payer: document.querySelector("#payer"),
   splitParticipants: document.querySelector("#split-participants"),
+  splitTotal: document.querySelector("#split-total"),
   memberList: document.querySelector("#member-list"),
   memberCount: document.querySelector("#member-count"),
   addMember: document.querySelector("#add-member"),
@@ -72,6 +73,8 @@ let shoppingList = [];
 let settlement;
 let groceryDraftItems = [];
 let fridgeStats = [];
+let selectedParticipants = [];
+let splitPercentages = {};
 let activeRoomCode = "";
 // 주인 칸을 직접 바꿨는지. 안 바꿨으면 결제한 사람을 따라간다.
 let groceryOwnerTouched = false;
@@ -128,7 +131,12 @@ async function saveMembers(nextMembers) {
     showNotice(rosterError);
     return;
   }
-  await runApiAction(() => api.setMembers(nextMembers));
+  const saved = await runApiAction(() => api.setMembers(nextMembers));
+  if (saved) {
+    selectedParticipants = [...nextMembers];
+    splitPercentages = getEvenSplitPercentages(selectedParticipants);
+    renderParticipantControls();
+  }
 }
 
 function createElement(tagName, className, text) {
@@ -203,26 +211,98 @@ function renderGroceryOwner() {
   fillOwnerOptions(elements.groceryOwner, groceryOwnerTouched ? previous : elements.payer.value);
 }
 
+function getEvenSplitPercentages(participants) {
+  const baseBasisPoints = Math.floor(10000 / participants.length);
+  const remainder = 10000 % participants.length;
+  return Object.fromEntries(
+    participants.map((name, index) => [
+      name,
+      (baseBasisPoints + (index < remainder ? 1 : 0)) / 100,
+    ]),
+  );
+}
+
+function updateSplitTotal() {
+  const checked = Array.from(
+    elements.splitParticipants.querySelectorAll('input[name="split"]:checked'),
+  );
+  const values = checked.map((checkbox) => {
+    const input = checkbox.closest(".participant-option")
+      ?.querySelector(".split-percent-input");
+    const value = input?.value.trim() ?? "";
+    if (value === "") return null;
+    const percentage = Number(value);
+    if (
+      !Number.isFinite(percentage) ||
+      percentage < 0 ||
+      percentage > 100 ||
+      Math.abs(percentage * 100 - Math.round(percentage * 100)) > 1e-8
+    ) {
+      return null;
+    }
+    return Math.round(percentage * 100);
+  });
+  const valid = values.length > 0 && values.every((value) => value !== null);
+  const total = valid ? values.reduce((sum, value) => sum + value, 0) : 0;
+  const matches = valid && total === 10000;
+  elements.splitTotal.textContent = valid
+    ? `비율 합계 ${(total / 100).toFixed(2)}% / 100%`
+    : "참여자 비율을 모두 입력해 주세요.";
+  elements.splitTotal.classList.toggle("is-invalid", !matches);
+}
+
 function renderParticipantControls() {
   elements.payer.replaceChildren();
   elements.splitParticipants.replaceChildren();
+
+  selectedParticipants = members.filter((name) => selectedParticipants.includes(name));
+  if (selectedParticipants.length === 0) {
+    selectedParticipants = [...members];
+    splitPercentages = getEvenSplitPercentages(selectedParticipants);
+  } else {
+    const defaults = getEvenSplitPercentages(selectedParticipants);
+    splitPercentages = Object.fromEntries(
+      selectedParticipants.map((name) => [
+        name,
+        splitPercentages[name] ?? defaults[name],
+      ]),
+    );
+  }
 
   members.forEach((name, index) => {
     const payerOption = createElement("option", "", name || `이름 ${index + 1}`);
     payerOption.value = name;
     elements.payer.append(payerOption);
 
+    const participant = createElement("div", "participant-option");
     const label = createElement("label", "participant-chip");
     const checkbox = createElement("input");
     checkbox.type = "checkbox";
     checkbox.name = "split";
     checkbox.value = name;
-    checkbox.checked = true;
+    checkbox.checked = selectedParticipants.includes(name);
     checkbox.id = `split-${index}`;
     const text = createElement("span", "", name || `이름 ${index + 1}`);
     label.append(checkbox, text);
-    elements.splitParticipants.append(label);
+
+    const percentageLabel = createElement("label", "split-percent-control");
+    percentageLabel.htmlFor = `split-percentage-${index}`;
+    const percentageInput = createElement("input", "split-percent-input");
+    percentageInput.type = "number";
+    percentageInput.min = "0";
+    percentageInput.max = "100";
+    percentageInput.step = "0.01";
+    percentageInput.inputMode = "decimal";
+    percentageInput.name = "splitPercentage";
+    percentageInput.id = `split-percentage-${index}`;
+    percentageInput.value = String(splitPercentages[name] ?? 0);
+    percentageInput.disabled = !checkbox.checked;
+    percentageInput.setAttribute("aria-label", `${name} 정산 비율`);
+    percentageLabel.append(percentageInput, createElement("span", "", "%"));
+    participant.append(label, percentageLabel);
+    elements.splitParticipants.append(participant);
   });
+  updateSplitTotal();
 }
 
 function renderExpenseCategories() {
@@ -381,12 +461,17 @@ function renderExpenses() {
     const dateLabel = Number.isNaN(date.getTime())
       ? ""
       : `${date.toLocaleDateString("ko-KR")} · `;
+    const participantsLabel = expense.splitPercentages
+      ? expense.participants
+          .map((name) => `${name} ${expense.splitPercentages[name]}%`)
+          .join(", ")
+      : expense.participants.join(", ");
     info.append(
       createElement(
         "p",
         "expense-meta",
         `${expense.category ?? "기타"} · ${dateLabel}${expense.payer} 결제 · ${
-          expense.participants.join(", ")
+            participantsLabel
         } 부담${
           expense.groceryItems?.length
             ? ` · 식품 ${expense.groceryItems.join(", ")}`
@@ -823,6 +908,8 @@ elements.memberList.addEventListener("input", (event) => {
     elements.memberList.querySelectorAll('input[type="text"]'),
     (input) => input.value.trim(),
   );
+  selectedParticipants = [...members];
+  splitPercentages = getEvenSplitPercentages(selectedParticipants);
   renderParticipantControls();
 
   const rosterError = getRosterError();
@@ -831,6 +918,44 @@ elements.memberList.addEventListener("input", (event) => {
     return;
   }
   showNotice("");
+});
+
+elements.splitParticipants.addEventListener("change", (event) => {
+  if (
+    !(event.target instanceof HTMLInputElement) ||
+    event.target.name !== "split"
+  ) {
+    return;
+  }
+  const nextParticipants = Array.from(
+    elements.splitParticipants.querySelectorAll('input[name="split"]:checked'),
+    (checkbox) => checkbox.value,
+  );
+  if (nextParticipants.length === 0) {
+    event.target.checked = true;
+    showNotice("정산에 포함할 사람을 한 명 이상 선택해 주세요.");
+    return;
+  }
+  selectedParticipants = nextParticipants;
+  splitPercentages = getEvenSplitPercentages(selectedParticipants);
+  renderParticipantControls();
+  showNotice("");
+});
+
+elements.splitParticipants.addEventListener("input", (event) => {
+  if (
+    !(event.target instanceof HTMLInputElement) ||
+    event.target.name !== "splitPercentage"
+  ) {
+    return;
+  }
+  const participant = event.target.closest(".participant-option");
+  const checkbox = participant?.querySelector('input[name="split"]');
+  if (checkbox) {
+    splitPercentages[checkbox.value] =
+      event.target.value.trim() === "" ? "" : Number(event.target.value);
+  }
+  updateSplitTotal();
 });
 
 elements.memberList.addEventListener("change", () => {
@@ -936,6 +1061,15 @@ elements.form.addEventListener("submit", (event) => {
     elements.splitParticipants.querySelectorAll('input[name="split"]:checked'),
     (checkbox) => checkbox.value,
   );
+  const percentages = {};
+  for (const checkbox of elements.splitParticipants.querySelectorAll(
+    'input[name="split"]:checked',
+  )) {
+    const input = checkbox.closest(".participant-option")
+      ?.querySelector(".split-percent-input");
+    percentages[checkbox.value] =
+      input?.value.trim() === "" ? NaN : Number(input?.value);
+  }
 
   if (title === "") {
     showNotice("지출 내용을 입력해 주세요.");
@@ -953,7 +1087,7 @@ elements.form.addEventListener("submit", (event) => {
   }
 
   try {
-    calculateShares(amount, participants, payer);
+    calculateShares(amount, participants, payer, percentages);
   } catch (error) {
     showNotice(error.message);
     return;
@@ -965,6 +1099,7 @@ elements.form.addEventListener("submit", (event) => {
     category: elements.expenseCategory.value,
     payer,
     participants,
+    splitPercentages: percentages,
   };
   void runApiAction(async () => {
     await api.addExpense(expense);
