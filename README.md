@@ -20,9 +20,11 @@
 
 API 키와 모델은 서버 운영자가 환경변수로 설정합니다. 일반 사용자는 키를 입력할 필요가 없습니다. 임박 식품이 없으면 외부 API를 호출하지 않습니다. 호출 한도 초과, 통신 오류, 응답 오류 또는 기본 10초의 제한 시간 초과 시 자동 재시도 없이 실패 안내를 표시하며, 기존 정산·냉장고 기능은 계속 사용할 수 있습니다.
 
+영수증 추출 API는 업로드한 사진을 같은 Gemini 설정으로 분석해 품목명, 수량, 단가, 품목별 금액, 할인 내역과 최종 결제 금액을 반환합니다. 품목명 앞의 별표를 제거하고 금액 합계와 결제 금액을 대조합니다. 현재 서버 API까지 구현했으며, 사진 업로드와 결과 수정·등록 화면은 후속 작업입니다.
+
 ## 계산과 재고 규칙
 
-부담액·최소 송금·화면의 기한 표시 계산은 [`Calcul.js`](./Calcul.js)에, 서버의 잔액·재고 규칙은 [`server/rules.js`](./server/rules.js)에 있습니다. 메뉴 추천 재료 선별은 [`server/menu/menu-rules.js`](./server/menu/menu-rules.js)에, 사람별 냉장고 점유는 [`server/fridge-stats.js`](./server/fridge-stats.js)에 분리해 화면과 외부 API 없이 테스트할 수 있습니다.
+부담액·최소 송금·화면의 기한 표시 계산은 [`Calcul.js`](./Calcul.js)에, 서버의 잔액·재고 규칙은 [`server/rules.js`](./server/rules.js)에 있습니다. 메뉴 추천 재료 선별은 [`server/llm/menu-rules.js`](./server/llm/menu-rules.js)에, 사람별 냉장고 점유는 [`server/fridge-stats.js`](./server/fridge-stats.js)에 분리해 화면과 외부 API 없이 테스트할 수 있습니다.
 
 - **1인당 부담액**: 금액을 부담 인원수로 나눈 몫을 각 사람에게 배정합니다. 나머지 원은 결제한 사람이 추가로 부담합니다.
 - **최소 송금 정산**: 지출별 결제액과 개인 부담액을 누적해 잔액을 계산하고, 송금 횟수가 가장 적은 조합을 표시합니다.
@@ -65,13 +67,17 @@ const transfers = calculateMinimumTransfers({
 - `api.js`: 서버 API 요청 함수
 - `Calcul.js`: 유통기한 임박 기간 판정, 부담액·최소 송금·월별 사용자 카테고리 합계 계산
 - `menu-suggestion.js`: 메뉴 추천 버튼, 로딩 상태, 결과와 오류 안내 표시
-- `server/menu/menu-rules.js`: 메뉴 추천에 사용할 임박 식품 선별
+- `server/llm/menu-rules.js`: 메뉴 추천에 사용할 임박 식품 선별
 - `server/fridge-stats.js`: 사람별 냉장고 점유와 폐기율 계산
-- `server/menu/llm-client.js`: Gemini API 호출, 시간 제한과 실패 처리
+- `server/llm/llm-client.js`: Gemini API 호출, 시간 제한과 실패 처리
+- `server/llm/receipt-rules.js`: 영수증 이미지·추출값 검사, 품목명 정리와 합계 대조
 - `tests/menu-rules.test.js`: 재료 선별 규칙과 입력 검증 테스트
 - `tests/fridge-stats.test.js`: 사람별 냉장고 점유와 폐기율 테스트
 - `tests/llm-client.test.js`: 가짜 API 응답을 사용하는 LLM 호출 테스트
 - `tests/menu-suggestion.test.js`: 가짜 화면 요소와 API를 사용하는 화면 동작 테스트
+- `tests/receipt-rules.test.js`: 영수증 형식·추출값 검사와 금액 대조 테스트
+- `tests/receipt-client.test.js`: 가짜 Gemini 응답을 사용하는 영수증 호출 테스트
+- `tests/receipt-api.test.js`: 이미지 요청과 영수증 API 응답·실패 처리 테스트
 
 
 ## 서버 실행
@@ -83,14 +89,14 @@ npm install
 cp .env.example .env
 ```
 
-이미 `.env`가 있다면 복사 명령은 생략하고 필요한 환경변수만 추가합니다. 메뉴 추천을 사용하려면 `.env`에 다음 설정을 입력합니다.
+이미 `.env`가 있다면 복사 명령은 생략하고 필요한 환경변수만 추가합니다. 메뉴 추천과 영수증 추출을 사용하려면 `.env`에 다음 설정을 입력합니다.
 
 ```dotenv
 GEMINI_API_KEY=발급받은_키
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-실제 키는 `.env`에만 저장합니다. `.env.example`의 `GEMINI_API_KEY`는 빈 값으로 유지합니다. 선택한 모델의 무료 사용 가능 여부와 한도는 사용하는 프로젝트에서 별도로 확인할 수 있습니다. 키 또는 모델 설정이 없으면 메뉴 추천은 비활성화되며 다른 기능은 사용할 수 있습니다.
+실제 키는 `.env`에만 저장합니다. `.env.example`의 `GEMINI_API_KEY`는 빈 값으로 유지합니다. 선택한 모델의 무료 사용 가능 여부와 한도는 사용하는 프로젝트에서 별도로 확인할 수 있습니다. 키 또는 모델 설정이 없으면 메뉴 추천과 영수증 추출은 비활성화되며 다른 기능은 사용할 수 있습니다.
 
 ```bash
 npm start              # http://localhost:3000
@@ -125,6 +131,7 @@ npm test               # 계산 규칙, API, LLM 클라이언트와 화면 동�
 | GET, POST | /api/fridge | 냉장고 목록(임박순), 식품 등록 (하나 또는 { items: [...] }). 같은 이름은 다음 장보기 목록에서 빠짐 |
 | PATCH | /api/fridge/:id | 상태 변경 (available, consumed, discarded). 다 먹음·폐기는 바꾼 시각을 저장하고 7일 뒤 목록에서 빠짐 |
 | POST | /api/fridge/menu-suggestion | 서버에 저장된 임박 식품으로 Gemini 메뉴 추천 (요청 본문 없음) |
+| POST | /api/receipts/extract | 영수증 이미지에서 품목·금액을 추출하고 합계 검사 결과 반환 |
 | GET, POST | /api/shopping-list | 다음 장보기 목록 조회, 추가 |
 | DELETE | /api/shopping-list/:id | 목록 항목 삭제 |
 
@@ -148,6 +155,54 @@ npm test               # 계산 규칙, API, LLM 클라이언트와 화면 동�
 | `no-items` | 임박 식품 없음, LLM 호출 생략 |
 | `llm-disabled` | LLM 객체가 없거나 키·모델 설정 누락으로 비활성화, 호출 생략 |
 | `llm-failed` | LLM 호출 실패 또는 유효한 추천 문장 없음 |
+
+### 영수증 추출 요청과 응답
+
+서버 실행 후 아래 명령에서 사진 경로를 실제 파일 위치로 바꿔 호출합니다. 이 요청은 실제 Gemini API 한도를 사용합니다.
+
+```bash
+curl --silent --show-error \
+  http://localhost:3000/api/receipts/extract \
+  -H "Content-Type: image/jpeg" \
+  --data-binary "@/사진이/저장된/경로/receipt.jpg"
+```
+
+요청 본문에는 이미지 파일 자체를 보냅니다. 지원 형식은 JPEG, PNG, WebP, HEIC, HEIF이며, `Content-Type`은 각각 `image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif`로 지정합니다. 파일 크기는 최대 5MB이고 Gemini 호출 제한 시간은 기본 30초입니다. 파일 앞부분의 형식 정보를 검사하며 이미지 전체를 해독하는 검사는 Gemini에서 처리합니다.
+
+```json
+{
+  "items": [
+    { "name": "우유", "quantity": 2, "unitPrice": 2700, "lineAmount": 5400 }
+  ],
+  "adjustments": [
+    { "name": "50% 할인", "amount": -2700 }
+  ],
+  "totalAmount": 2700,
+  "validation": {
+    "itemsTotal": 5400,
+    "adjustmentsTotal": -2700,
+    "calculatedTotal": 2700,
+    "difference": 0,
+    "totalsMatch": true
+  }
+}
+```
+
+`lineAmount`는 해당 품목 줄의 합계 금액이고, 할인은 음수로 반환합니다. 읽지 못한 수량과 금액은 `null`로 유지합니다. `difference`는 최종 결제 금액에서 계산한 합계를 뺀 값입니다.
+
+`totalsMatch`가 `true`이면 금액이 일치하고, `false`이면 수정이 필요한 차이가 있습니다. 읽지 못한 금액이 있어 대조할 수 없으면 `null`입니다. 금액이 달라도 추출 결과를 HTTP 200으로 반환하며, 중복 할인을 임의로 삭제하거나 결제 금액을 고치지 않습니다. 금액 일치만으로 품목명의 정확성이 보장되지는 않습니다.
+
+봉투 등 비식품도 목록에 포함되고, 소비기한과 보관 방식은 추정하지 않습니다. 품목을 찾지 못하면 `items`가 빈 배열일 수 있습니다. 추출 요청은 결과만 반환하므로 지출이나 냉장고에는 자동 저장되지 않습니다.
+
+| HTTP 상태 | 의미 |
+| --- | --- |
+| 400 | 빈 이미지 또는 파일 형식 정보 불일치 |
+| 413 | 이미지 크기 제한 초과 |
+| 415 | 지원하지 않는 이미지 형식 또는 요청 압축 방식 |
+| 503 | 키·모델 설정 또는 영수증 추출 기능 연결 누락 |
+| 502 | Gemini 호출·인식 실패, 잘못된 응답 또는 시간 초과 |
+
+429 한도 초과를 포함한 Gemini 오류는 자동 재시도 없이 인식 실패로 처리합니다. 상세 오류 대신 일반 안내를 반환하며, 기존 정산·냉장고 기능은 계속 사용할 수 있습니다.
 
 프런트는 `api.js`의 함수를 가져와 서버와 통신하며, 데이터는 서버의 `data/state.json`에 저장됩니다.
 

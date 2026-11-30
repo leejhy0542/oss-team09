@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { calculateMinimumTransfers } from "../Calcul.js";
-import { selectExpiringIngredients } from "./menu/menu-rules.js";
+import { selectExpiringIngredients } from "./llm/menu-rules.js";
+import {
+  MAX_RECEIPT_BYTES,
+  RECEIPT_FORMAT_MESSAGE,
+  RECEIPT_IMAGE_TYPES,
+  validateReceiptImage,
+} from "./llm/receipt-rules.js";
 import { calculateFridgeStats } from "./fridge-stats.js";
 import {
   calculateBalances,
@@ -61,6 +67,31 @@ export function createApp({ store, llm, now = () => new Date() }) {
   app.get("/", (req, res) => res.sendFile("index.html", { root: ROOT }));
 
   const api = express.Router();
+
+  // 지원 이미지 파일 자체를 본문으로 받아 추출 결과를 사용자 확인용으로 반환
+  api.post("/receipts/extract",
+    express.raw({ type: RECEIPT_IMAGE_TYPES, limit: MAX_RECEIPT_BYTES, inflate: false }),
+    async (req, res) => {
+      const mimeType = req.is(RECEIPT_IMAGE_TYPES);
+      if (!mimeType) {
+        throw new HttpError(415, RECEIPT_FORMAT_MESSAGE);
+      }
+      validateReceiptImage(req.body, mimeType);
+      if (!llm?.enabled || typeof llm.extractReceipt !== "function") {
+        throw new HttpError(503, "영수증 인식 서비스를 현재 이용할 수 없습니다.");
+      }
+      let receipt;
+      try {
+        receipt = await llm.extractReceipt({ data: req.body, mimeType });
+      } catch {
+        throw new HttpError(502, "영수증을 인식하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+      if (!receipt) {
+        throw new HttpError(502, "영수증을 인식하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+      res.json(receipt);
+    },
+  );
 
   // 첫 화면을 그릴 때 한 번에 받는 전체 상태
   api.get("/state", (req, res) => {
@@ -265,6 +296,15 @@ export function createApp({ store, llm, now = () => new Date() }) {
   // 에러는 모두 { error: 메시지 } 형태로 돌려준다
   app.use((error, req, res, next) => {
     if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+    if (error.type === "entity.too.large") {
+      const message = req.path === "/api/receipts/extract"
+        ? "영수증 이미지는 5MB 이하여야 합니다."
+        : "요청 데이터가 너무 큽니다.";
+      return res.status(413).json({ error: message });
+    }
+    if (error.type === "encoding.unsupported") {
+      return res.status(415).json({ error: "압축하지 않은 이미지 파일을 보내 주세요." });
+    }
     if (error.type === "entity.parse.failed") return res.status(400).json({ error: "JSON 형식이 올바르지 않습니다." });
     if (error instanceof RangeError || error instanceof TypeError) {
       return res.status(400).json({ error: error.message });
