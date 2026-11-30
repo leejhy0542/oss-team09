@@ -95,6 +95,24 @@ export function createApp({ store, llm, now = () => new Date() }) {
     res.status(201).json(state.categories);
   });
 
+  // 카테고리 삭제. 지출에 쓰인 카테고리와 마지막 하나 남은 카테고리는 지울 수 없다.
+  api.delete("/categories/:category", async (req, res) => {
+    const category = req.params.category;
+    const state = await store.update((s) => {
+      if (!s.categories.includes(category)) {
+        throw new HttpError(404, "카테고리를 찾을 수 없습니다.");
+      }
+      if (s.expenses.some((expense) => (expense.category ?? "기타") === category)) {
+        throw new HttpError(409, "이 카테고리로 기록된 지출이 있어서 지울 수 없습니다.");
+      }
+      if (s.categories.length === 1) {
+        throw new HttpError(409, "카테고리는 하나 이상 남아 있어야 합니다.");
+      }
+      return { ...s, categories: s.categories.filter((c) => c !== category) };
+    });
+    res.json(state.categories);
+  });
+
   // 정산 지출
   api.get("/expenses", (req, res) => res.json(store.get().expenses));
 
