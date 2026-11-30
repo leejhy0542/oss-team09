@@ -226,6 +226,14 @@
               <span class="heading-icon" aria-hidden="true">%</span>
             </div>
             <p class="section-description">폐기율은 다 먹거나 버린 식품 중에서 버린 비율이에요. 보관 중인 식품은 빼고 계산해요.</p>
+            <div class="fridge-stats-period">
+              <label class="field-label" for="fridge-stats-period">기간</label>
+              <select id="fridge-stats-period" class="text-input select-input">
+                <option value="all" selected>전체</option>
+                <option value="1m">최근 1개월</option>
+                <option value="3m">최근 3개월</option>
+              </select>
+            </div>
             <div id="fridge-stats" class="fridge-stats-list"></div>
           </section>
 
