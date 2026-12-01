@@ -262,9 +262,11 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   // 계산 규칙 5번: 사람별 냉장고 점유. 7일 지나 목록에서 숨긴 식품도 기록으로 함께 센다.
+  // ?period=all(기본) | 1m(최근 30일) | 3m(최근 90일)
   api.get("/fridge/stats", (req, res) => {
     const { members, fridgeItems } = store.get();
-    res.json(calculateFridgeStats(members, fridgeItems));
+    const period = typeof req.query.period === "string" ? req.query.period : "all";
+    res.json(calculateFridgeStats(members, fridgeItems, { period, now: now() }));
   });
 
   // 임박 식품으로 한 줄 메뉴 제안 (LLM 자리).

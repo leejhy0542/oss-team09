@@ -25,6 +25,7 @@ const elements = {
   groceryDraftList: document.querySelector("#grocery-draft-list"),
   groceryOwner: document.querySelector("#grocery-owner"),
   fridgeStats: document.querySelector("#fridge-stats"),
+  fridgeStatsPeriod: document.querySelector("#fridge-stats-period"),
   payer: document.querySelector("#payer"),
   splitParticipants: document.querySelector("#split-participants"),
   memberList: document.querySelector("#member-list"),
@@ -89,7 +90,7 @@ async function refreshState() {
   fridgeItems = state.fridgeItems;
   shoppingList = state.shoppingList;
   settlement = state.settlement;
-  fridgeStats = await api.getFridgeStats();
+  fridgeStats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
   render();
 }
 
@@ -615,7 +616,13 @@ function renderFridgeStats() {
   elements.fridgeStats.replaceChildren();
   if (fridgeStats.every((row) => row.total === 0)) {
     elements.fridgeStats.append(
-      createElement("p", "empty-state", "식품을 등록하면 사람별 기록이 여기에 쌓여요."),
+      createElement(
+        "p",
+        "empty-state",
+        elements.fridgeStatsPeriod.value === "all"
+          ? "식품을 등록하면 사람별 기록이 여기에 쌓여요."
+          : "이 기간에는 기록이 없어요.",
+      ),
     );
     return;
   }
@@ -872,6 +879,16 @@ elements.groceryForm.addEventListener("submit", (event) => {
     groceryOwnerTouched = false;
     renderGroceryDrafts();
   });
+});
+
+// 기간을 바꾸면 사람별 냉장고 기록만 다시 받아온다
+elements.fridgeStatsPeriod.addEventListener("change", async () => {
+  try {
+    fridgeStats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
+    renderFridgeStats();
+  } catch (error) {
+    showNotice(error.message);
+  }
 });
 
 elements.shoppingForm.addEventListener("submit", (event) => {
