@@ -123,6 +123,7 @@ npm test               # 계산 규칙, API, LLM 클라이언트와 화면 동�
 | GET | /api/state | 첫 화면용 전체 상태 (정산 결과, 유통기한 판정 포함) |
 | GET, PUT | /api/members | 멤버 조회, 변경 (2~4명, 지출이 있으면 변경 불가) |
 | POST | /api/categories | 공동 지출 카테고리 추가 |
+| DELETE | /api/categories/:category | 카테고리 삭제 (지출에 쓰인 카테고리와 마지막 하나는 지울 수 없음) |
 | GET, POST | /api/expenses | 정산 지출 조회, 등록 |
 | DELETE | /api/expenses/:id | 지출 하나 삭제 |
 | DELETE | /api/expenses | 지출과 송금 기록 전체 삭제 (냉장고는 유지) |

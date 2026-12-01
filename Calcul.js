@@ -24,7 +24,7 @@ export function getExpiryInfo(expirationDate) {
 }
 
 //월별 카테고리 소비 합계 함수
-export const DEFAULT_EXPENSE_CATEGORIES = ["공과금", "월세", "장보기", "기타"];
+export const DEFAULT_EXPENSE_CATEGORIES = ["공과금", "월세", "식비", "생활용품", "기타"];
 const monthFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "2-digit",

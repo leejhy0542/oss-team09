@@ -17,6 +17,7 @@ const elements = {
   expenseCategory: document.querySelector("#expense-category"),
   newExpenseCategory: document.querySelector("#new-expense-category"),
   addExpenseCategory: document.querySelector("#add-expense-category"),
+  deleteExpenseCategory: document.querySelector("#delete-expense-category"),
   groceryName: document.querySelector("#grocery-name"),
   groceryExpiration: document.querySelector("#grocery-expiration"),
   groceryStorageType: document.querySelector("#grocery-storage-type"),
@@ -186,12 +187,15 @@ function renderGroceryOwner() {
 }
 
 function renderParticipantControls() {
+  // 다시 그려도 고른 결제자가 초기화되지 않게 기억해 둔다
+  const previousPayer = elements.payer.value;
   elements.payer.replaceChildren();
   elements.splitParticipants.replaceChildren();
 
   members.forEach((name, index) => {
     const payerOption = createElement("option", "", name || `이름 ${index + 1}`);
     payerOption.value = name;
+    payerOption.selected = name === previousPayer;
     elements.payer.append(payerOption);
 
     const label = createElement("label", "participant-chip");
@@ -504,7 +508,7 @@ function renderFridge() {
       createElement(
         "p",
         "empty-state",
-        "장보기 기록에 식품을 추가하면 이곳에서 함께 관리할 수 있어요.",
+        "식품을 등록하면 이곳에서 함께 관리할 수 있어요.",
       ),
     );
     return;
@@ -731,6 +735,17 @@ elements.amountQuickButtons.addEventListener("click", (event) => {
   showNotice("");
 });
 
+elements.deleteExpenseCategory.addEventListener("click", () => {
+  const category = elements.expenseCategory.value;
+  if (!category) {
+    showNotice("삭제할 카테고리를 골라 주세요.");
+    return;
+  }
+  void runApiAction(() => api.deleteExpenseCategory(category)).then((deleted) => {
+    if (deleted) showNotice(`${category} 카테고리를 삭제했습니다.`);
+  });
+});
+
 elements.addExpenseCategory.addEventListener("click", () => {
   const category = elements.newExpenseCategory.value.trim();
   if (category === "") {
@@ -839,7 +854,7 @@ elements.form.addEventListener("submit", (event) => {
 elements.groceryForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (groceryDraftItems.length === 0) {
-    showNotice("장보기 기록에 추가할 식품을 먼저 입력해 주세요.");
+    showNotice("등록할 식품을 먼저 추가해 주세요.");
     elements.groceryName.focus();
     return;
   }

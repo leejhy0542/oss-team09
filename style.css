@@ -275,6 +275,12 @@ a:focus-visible {
   margin-top: 8px;
 }
 
+.category-add-controls .category-delete-button {
+  grid-column: 1 / -1;
+  justify-self: end;
+  color: #a75b4b;
+}
+
 .participant-fieldset {
   min-width: 0;
   margin: 19px 0 0;
