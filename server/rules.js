@@ -18,7 +18,12 @@ export function calculateBalances({ members, expenses, completedTransfers = [], 
   for (const expense of expenses) {
     if (settled.has(expense.id)) continue;
     add(expense.payer, expense.amount);
-    for (const { name, amount } of calculateShares(expense.amount, expense.participants, expense.payer)) {
+    for (const { name, amount } of calculateShares(
+      expense.amount,
+      expense.participants,
+      expense.payer,
+      expense.splitPercentages,
+    )) {
       add(name, -amount);
     }
   }

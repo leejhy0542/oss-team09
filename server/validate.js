@@ -1,5 +1,5 @@
 // 요청 본문 검사. 잘못된 입력이면 HttpError(400)를 던진다.
-import { DEFAULT_EXPENSE_CATEGORIES } from "../Calcul.js";
+import { calculateShares, DEFAULT_EXPENSE_CATEGORIES } from "../Calcul.js";
 import { isValidDate } from "./rules.js";
 
 export class HttpError extends Error {
@@ -66,12 +66,21 @@ export function validateExpense(
   if (!participants.every((p) => members.includes(p)) || new Set(participants).size !== participants.length) {
     throw bad("부담할 사람은 멤버 목록에 있는 서로 다른 사람이어야 합니다.");
   }
+  const splitPercentages = body.splitPercentages;
+  if (splitPercentages !== undefined) {
+    try {
+      calculateShares(amount, participants, payer, splitPercentages);
+    } catch (error) {
+      throw bad(error.message);
+    }
+  }
   return {
     title: title.trim(),
     amount,
     category,
     payer,
     participants,
+    ...(splitPercentages === undefined ? {} : { splitPercentages }),
   };
 }
 
