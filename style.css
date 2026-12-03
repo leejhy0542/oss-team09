@@ -673,6 +673,19 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.receipt-control {
+  margin-top: 9px;
+}
+
+.receipt-control .secondary-button {
+  min-height: 36px;
+}
+
+.receipt-control .secondary-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .amount-input-wrap > span {
   position: absolute;
   top: 50%;

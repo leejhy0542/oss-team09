@@ -14,6 +14,8 @@ const elements = {
   expenseName: document.querySelector("#expense-name"),
   expenseAmount: document.querySelector("#expense-amount"),
   amountQuickButtons: document.querySelector("#amount-quick-buttons"),
+  expenseReceiptFile: document.querySelector("#expense-receipt-file"),
+  expenseReceiptUpload: document.querySelector("#expense-receipt-upload"),
   expenseCategory: document.querySelector("#expense-category"),
   newExpenseCategory: document.querySelector("#new-expense-category"),
   addExpenseCategory: document.querySelector("#add-expense-category"),
@@ -24,6 +26,8 @@ const elements = {
   addGroceryItem: document.querySelector("#add-grocery-item"),
   groceryDraftList: document.querySelector("#grocery-draft-list"),
   groceryOwner: document.querySelector("#grocery-owner"),
+  groceryReceiptFile: document.querySelector("#grocery-receipt-file"),
+  groceryReceiptUpload: document.querySelector("#grocery-receipt-upload"),
   fridgeStats: document.querySelector("#fridge-stats"),
   fridgeStatsPeriod: document.querySelector("#fridge-stats-period"),
   payer: document.querySelector("#payer"),
@@ -1041,6 +1045,58 @@ elements.payer.addEventListener("change", () => {
 
 elements.groceryOwner.addEventListener("change", () => {
   groceryOwnerTouched = true;
+});
+
+function connectReceiptUpload(fileInput, uploadButton, onReceipt) {
+  uploadButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+
+    uploadButton.disabled = true;
+    const buttonText = uploadButton.textContent;
+    uploadButton.textContent = "영수증 인식 중...";
+    try {
+      const receipt = await api.extractReceipt(file);
+      onReceipt(receipt);
+    } catch (error) {
+      showNotice(error.message);
+    } finally {
+      fileInput.value = "";
+      uploadButton.disabled = false;
+      uploadButton.textContent = buttonText;
+    }
+  });
+}
+
+connectReceiptUpload(elements.expenseReceiptFile, elements.expenseReceiptUpload, (receipt) => {
+  if (!Number.isSafeInteger(receipt.totalAmount) || receipt.totalAmount <= 0) {
+    showNotice("영수증에서 결제 금액을 읽지 못했습니다. 금액을 직접 확인해 주세요.");
+    return;
+  }
+  elements.expenseAmount.value = receipt.totalAmount;
+  showNotice(
+    receipt.validation?.totalsMatch === false
+      ? "영수증의 결제 금액을 입력했어요. 품목 합계와 다르니 금액을 확인해 주세요."
+      : `영수증의 결제 금액 ${formatWon(receipt.totalAmount)}을 입력했어요.`,
+  );
+});
+
+connectReceiptUpload(elements.groceryReceiptFile, elements.groceryReceiptUpload, (receipt) => {
+  if (receipt.items.length === 0) {
+    showNotice("영수증에서 등록할 식품을 찾지 못했습니다.");
+    return;
+  }
+  const items = receipt.items.map(({ name }) => ({
+    name,
+    expirationDate: "",
+    storageType: elements.groceryStorageType.value,
+    owner: elements.groceryOwner.value,
+    category: "",
+  }));
+  groceryDraftItems = [...groceryDraftItems, ...items];
+  renderGroceryDrafts();
+  showNotice(`${items.length}개 품목을 입력 목록에 추가했어요. 확인한 뒤 식품 등록하기를 눌러 주세요.`);
 });
 
 elements.addGroceryItem.addEventListener("click", () => {
