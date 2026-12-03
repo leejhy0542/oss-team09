@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { calculateMinimumTransfers } from "../Calcul.js";
-import { selectExpiringIngredients } from "./menu/menu-rules.js";
+import { selectExpiringIngredients } from "./llm/menu-rules.js";
+import {
+  MAX_RECEIPT_BYTES,
+  RECEIPT_FORMAT_MESSAGE,
+  RECEIPT_IMAGE_TYPES,
+  validateReceiptImage,
+} from "./llm/receipt-rules.js";
 import { calculateFridgeStats } from "./fridge-stats.js";
 import {
   calculateBalances,
@@ -62,6 +68,31 @@ export function createApp({ store, llm, now = () => new Date() }) {
 
   const api = express.Router();
 
+  // 지원 이미지 파일 자체를 본문으로 받아 추출 결과를 사용자 확인용으로 반환
+  api.post("/receipts/extract",
+    express.raw({ type: RECEIPT_IMAGE_TYPES, limit: MAX_RECEIPT_BYTES, inflate: false }),
+    async (req, res) => {
+      const mimeType = req.is(RECEIPT_IMAGE_TYPES);
+      if (!mimeType) {
+        throw new HttpError(415, RECEIPT_FORMAT_MESSAGE);
+      }
+      validateReceiptImage(req.body, mimeType);
+      if (!llm?.enabled || typeof llm.extractReceipt !== "function") {
+        throw new HttpError(503, "영수증 인식 서비스를 현재 이용할 수 없습니다.");
+      }
+      let receipt;
+      try {
+        receipt = await llm.extractReceipt({ data: req.body, mimeType });
+      } catch {
+        throw new HttpError(502, "영수증을 인식하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+      if (!receipt) {
+        throw new HttpError(502, "영수증을 인식하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+      res.json(receipt);
+    },
+  );
+
   // 첫 화면을 그릴 때 한 번에 받는 전체 상태
   api.get("/state", (req, res) => {
     const state = store.get();
@@ -93,6 +124,24 @@ export function createApp({ store, llm, now = () => new Date() }) {
       return { ...s, categories: [...s.categories, category] };
     });
     res.status(201).json(state.categories);
+  });
+
+  // 카테고리 삭제. 지출에 쓰인 카테고리와 마지막 하나 남은 카테고리는 지울 수 없다.
+  api.delete("/categories/:category", async (req, res) => {
+    const category = req.params.category;
+    const state = await store.update((s) => {
+      if (!s.categories.includes(category)) {
+        throw new HttpError(404, "카테고리를 찾을 수 없습니다.");
+      }
+      if (s.expenses.some((expense) => (expense.category ?? "기타") === category)) {
+        throw new HttpError(409, "이 카테고리로 기록된 지출이 있어서 지울 수 없습니다.");
+      }
+      if (s.categories.length === 1) {
+        throw new HttpError(409, "카테고리는 하나 이상 남아 있어야 합니다.");
+      }
+      return { ...s, categories: s.categories.filter((c) => c !== category) };
+    });
+    res.json(state.categories);
   });
 
   // 정산 지출
@@ -216,9 +265,11 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   // 계산 규칙 5번: 사람별 냉장고 점유. 7일 지나 목록에서 숨긴 식품도 기록으로 함께 센다.
+  // ?period=all(기본) | 1m(최근 30일) | 3m(최근 90일)
   api.get("/fridge/stats", (req, res) => {
     const { members, fridgeItems } = store.get();
-    res.json(calculateFridgeStats(members, fridgeItems));
+    const period = typeof req.query.period === "string" ? req.query.period : "all";
+    res.json(calculateFridgeStats(members, fridgeItems, { period, now: now() }));
   });
 
   // 임박 식품으로 한 줄 메뉴 제안 (LLM 자리).
@@ -268,6 +319,15 @@ export function createApp({ store, llm, now = () => new Date() }) {
   // 에러는 모두 { error: 메시지 } 형태로 돌려준다
   app.use((error, req, res, next) => {
     if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+    if (error.type === "entity.too.large") {
+      const message = req.path === "/api/receipts/extract"
+        ? "영수증 이미지는 5MB 이하여야 합니다."
+        : "요청 데이터가 너무 큽니다.";
+      return res.status(413).json({ error: message });
+    }
+    if (error.type === "encoding.unsupported") {
+      return res.status(415).json({ error: "압축하지 않은 이미지 파일을 보내 주세요." });
+    }
     if (error.type === "entity.parse.failed") return res.status(400).json({ error: "JSON 형식이 올바르지 않습니다." });
     if (error instanceof RangeError || error instanceof TypeError) {
       return res.status(400).json({ error: error.message });

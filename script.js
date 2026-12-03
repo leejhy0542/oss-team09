@@ -17,6 +17,7 @@ const elements = {
   expenseCategory: document.querySelector("#expense-category"),
   newExpenseCategory: document.querySelector("#new-expense-category"),
   addExpenseCategory: document.querySelector("#add-expense-category"),
+  deleteExpenseCategory: document.querySelector("#delete-expense-category"),
   groceryName: document.querySelector("#grocery-name"),
   groceryExpiration: document.querySelector("#grocery-expiration"),
   groceryStorageType: document.querySelector("#grocery-storage-type"),
@@ -24,6 +25,7 @@ const elements = {
   groceryDraftList: document.querySelector("#grocery-draft-list"),
   groceryOwner: document.querySelector("#grocery-owner"),
   fridgeStats: document.querySelector("#fridge-stats"),
+  fridgeStatsPeriod: document.querySelector("#fridge-stats-period"),
   payer: document.querySelector("#payer"),
   splitParticipants: document.querySelector("#split-participants"),
   splitTotal: document.querySelector("#split-total"),
@@ -109,7 +111,7 @@ async function refreshState() {
   fridgeItems = state.fridgeItems;
   shoppingList = state.shoppingList;
   settlement = state.settlement;
-  fridgeStats = await api.getFridgeStats();
+  fridgeStats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
   render();
 }
 
@@ -252,6 +254,8 @@ function updateSplitTotal() {
 }
 
 function renderParticipantControls() {
+  // 다시 그려도 고른 결제자가 초기화되지 않게 기억해 둔다
+  const previousPayer = elements.payer.value;
   elements.payer.replaceChildren();
   elements.splitParticipants.replaceChildren();
 
@@ -272,6 +276,7 @@ function renderParticipantControls() {
   members.forEach((name, index) => {
     const payerOption = createElement("option", "", name || `이름 ${index + 1}`);
     payerOption.value = name;
+    payerOption.selected = name === previousPayer;
     elements.payer.append(payerOption);
 
     const participant = createElement("div", "participant-option");
@@ -607,7 +612,7 @@ function renderFridge() {
       createElement(
         "p",
         "empty-state",
-        "장보기 기록에 식품을 추가하면 이곳에서 함께 관리할 수 있어요.",
+        "식품을 등록하면 이곳에서 함께 관리할 수 있어요.",
       ),
     );
     return;
@@ -714,7 +719,13 @@ function renderFridgeStats() {
   elements.fridgeStats.replaceChildren();
   if (fridgeStats.every((row) => row.total === 0)) {
     elements.fridgeStats.append(
-      createElement("p", "empty-state", "식품을 등록하면 사람별 기록이 여기에 쌓여요."),
+      createElement(
+        "p",
+        "empty-state",
+        elements.fridgeStatsPeriod.value === "all"
+          ? "식품을 등록하면 사람별 기록이 여기에 쌓여요."
+          : "이 기간에는 기록이 없어요.",
+      ),
     );
     return;
   }
@@ -992,6 +1003,17 @@ elements.amountQuickButtons.addEventListener("click", (event) => {
   showNotice("");
 });
 
+elements.deleteExpenseCategory.addEventListener("click", () => {
+  const category = elements.expenseCategory.value;
+  if (!category) {
+    showNotice("삭제할 카테고리를 골라 주세요.");
+    return;
+  }
+  void runApiAction(() => api.deleteExpenseCategory(category)).then((deleted) => {
+    if (deleted) showNotice(`${category} 카테고리를 삭제했습니다.`);
+  });
+});
+
 elements.addExpenseCategory.addEventListener("click", () => {
   const category = elements.newExpenseCategory.value.trim();
   if (category === "") {
@@ -1110,7 +1132,7 @@ elements.form.addEventListener("submit", (event) => {
 elements.groceryForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (groceryDraftItems.length === 0) {
-    showNotice("장보기 기록에 추가할 식품을 먼저 입력해 주세요.");
+    showNotice("등록할 식품을 먼저 추가해 주세요.");
     elements.groceryName.focus();
     return;
   }
@@ -1128,6 +1150,16 @@ elements.groceryForm.addEventListener("submit", (event) => {
     groceryOwnerTouched = false;
     renderGroceryDrafts();
   });
+});
+
+// 기간을 바꾸면 사람별 냉장고 기록만 다시 받아온다
+elements.fridgeStatsPeriod.addEventListener("change", async () => {
+  try {
+    fridgeStats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
+    renderFridgeStats();
+  } catch (error) {
+    showNotice(error.message);
+  }
 });
 
 elements.shoppingForm.addEventListener("submit", (event) => {

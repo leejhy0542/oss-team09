@@ -24,7 +24,7 @@ export function getExpiryInfo(expirationDate) {
 }
 
 //월별 카테고리 소비 합계 함수
-export const DEFAULT_EXPENSE_CATEGORIES = ["공과금", "월세", "장보기", "기타"];
+export const DEFAULT_EXPENSE_CATEGORIES = ["공과금", "월세", "식비", "생활용품", "기타"];
 const monthFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "2-digit",
@@ -136,26 +136,42 @@ export function calculateShares(amount, participants, payer, percentages) {
       throw new RangeError("정산 비율의 합계는 100%여야 합니다.");
     }
 
-    const shares = participants.map((name, index) => {
-      const basisPoints = Math.round(percentages[name] * 100);
-      const weightedAmount = BigInt(amount) * BigInt(basisPoints);
-      return {
-        name,
-        amount: Number(weightedAmount / 10000n),
-        remainder: weightedAmount % 10000n,
-        index,
-      };
-    });
-    const remaining = amount - shares.reduce((total, share) => total + share.amount, 0);
-    const remainderOrder = [...shares].sort((left, right) => {
-      if (left.remainder > right.remainder) return -1;
-      if (left.remainder < right.remainder) return 1;
-      return left.index - right.index;
-    });
-    for (let index = 0; index < remaining; index += 1) {
-      remainderOrder[index].amount += 1;
+    const evenShareBasisPoints = Math.floor(10000 / participants.length);
+    const evenShareRemainder = 10000 % participants.length;
+    const basisPoints = participants.map((name) =>
+      Math.round(percentages[name] * 100),
+    );
+    const isRoundedEvenSplit =
+      basisPoints.filter((value) => value === evenShareBasisPoints + 1).length ===
+        evenShareRemainder &&
+      basisPoints.every(
+        (value) =>
+          value === evenShareBasisPoints ||
+          value === evenShareBasisPoints + 1,
+      );
+
+    if (!isRoundedEvenSplit) {
+      const shares = participants.map((name, index) => {
+        const weightedAmount = BigInt(amount) * BigInt(basisPoints[index]);
+        return {
+          name,
+          amount: Number(weightedAmount / 10000n),
+          remainder: weightedAmount % 10000n,
+          index,
+        };
+      });
+      const remaining =
+        amount - shares.reduce((total, share) => total + share.amount, 0);
+      const remainderOrder = [...shares].sort((left, right) => {
+        if (left.remainder > right.remainder) return -1;
+        if (left.remainder < right.remainder) return 1;
+        return left.index - right.index;
+      });
+      for (let index = 0; index < remaining; index += 1) {
+        remainderOrder[index].amount += 1;
+      }
+      return shares.map(({ name, amount: share }) => ({ name, amount: share }));
     }
-    return shares.map(({ name, amount: share }) => ({ name, amount: share }));
   }
 
   const baseShare = Math.floor(amount / participants.length);
