@@ -14,8 +14,6 @@ const elements = {
   expenseName: document.querySelector("#expense-name"),
   expenseAmount: document.querySelector("#expense-amount"),
   amountQuickButtons: document.querySelector("#amount-quick-buttons"),
-  expenseReceiptFile: document.querySelector("#expense-receipt-file"),
-  expenseReceiptUpload: document.querySelector("#expense-receipt-upload"),
   expenseCategory: document.querySelector("#expense-category"),
   newExpenseCategory: document.querySelector("#new-expense-category"),
   addExpenseCategory: document.querySelector("#add-expense-category"),
@@ -25,9 +23,15 @@ const elements = {
   groceryStorageType: document.querySelector("#grocery-storage-type"),
   addGroceryItem: document.querySelector("#add-grocery-item"),
   groceryDraftList: document.querySelector("#grocery-draft-list"),
+  groceryDraftHeader: document.querySelector("#grocery-draft-header"),
+  groceryDraftCount: document.querySelector("#grocery-draft-count"),
+  groceryDraftBulkOwner: document.querySelector("#grocery-draft-bulk-owner"),
   groceryOwner: document.querySelector("#grocery-owner"),
   groceryReceiptFile: document.querySelector("#grocery-receipt-file"),
   groceryReceiptUpload: document.querySelector("#grocery-receipt-upload"),
+  receiptPayment: document.querySelector("#receipt-payment"),
+  receiptUseAmount: document.querySelector("#receipt-use-amount"),
+  receiptPaymentNotice: document.querySelector("#receipt-payment-notice"),
   fridgeStats: document.querySelector("#fridge-stats"),
   fridgeStatsPeriod: document.querySelector("#fridge-stats-period"),
   payer: document.querySelector("#payer"),
@@ -54,6 +58,7 @@ const elements = {
   featureMenu: document.querySelector("#feature-menu"),
   dashboardGrid: document.querySelector("#dashboard-grid"),
   featurePageHeader: document.querySelector("#feature-page-header"),
+  featureShortcuts: document.querySelectorAll(".feature-shortcuts a"),
   featurePageKicker: document.querySelector("#feature-page-kicker"),
   featurePageTitle: document.querySelector("#feature-page-title"),
   roomEntry: document.querySelector("#room-entry"),
@@ -78,6 +83,7 @@ let fridgeItems = [];
 let shoppingList = [];
 let settlement;
 let groceryDraftItems = [];
+let receiptTotalAmount;
 let fridgeStats = [];
 let selectedParticipants = [];
 let splitPercentages = {};
@@ -551,33 +557,77 @@ function renderMonthlyCategoryTotals() {
 }
 
 function renderGroceryDrafts() {
+  const count = groceryDraftItems.length;
+  elements.groceryDraftHeader.hidden = count === 0;
+  elements.groceryDraftCount.textContent = count > 0 ? `등록 대기 ${count}개` : "";
+  const showBulkOwner = count > 1;
+  const bulkOwner = elements.groceryDraftBulkOwner;
+  bulkOwner.hidden = !showBulkOwner;
+  if (showBulkOwner) {
+    fillOwnerOptions(bulkOwner, "");
+    const placeholder = createElement("option", "", "주인 일괄 변경");
+    placeholder.disabled = true;
+    bulkOwner.prepend(placeholder);
+    bulkOwner.selectedIndex = 0;
+  }
+
   elements.groceryDraftList.replaceChildren();
   groceryDraftItems.forEach((item, index) => {
     const row = createElement("div", "grocery-draft-row");
-    const detail = createElement("span", "grocery-draft-detail");
-    detail.append(
-      createElement("span", "grocery-draft-name", item.name),
-      createElement(
-        "span",
-        "grocery-draft-expiry",
-        [
-          item.category,
-          item.storageType === "room-temperature" ? "실온 보관" : "냉장 보관",
-          item.expirationDate ? `기한 ${item.expirationDate}` : "기한 미입력",
-          `주인 ${item.owner || "공용"}`,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    );
+    const name = createElement("input", "grocery-draft-field grocery-draft-name");
+    name.type = "text";
+    name.value = item.name;
+    name.maxLength = 50;
+    name.placeholder = "품목명";
+    name.required = true;
+    name.setAttribute("aria-label", `${index + 1}번째 품목명`);
+    name.addEventListener("input", () => {
+      item.name = name.value;
+      removeButton.setAttribute("aria-label", `${name.value || `${index + 1}번째`} 품목 빼기`);
+    });
+    name.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+    });
+
+    const storage = createElement("button", "grocery-draft-field grocery-draft-storage");
+    storage.type = "button";
+    const renderStorage = () => {
+      const roomTemperature = item.storageType === "room-temperature";
+      storage.textContent = roomTemperature ? "실온 보관" : "냉장 보관";
+      storage.setAttribute("aria-label", `${storage.textContent}, 누르면 ${roomTemperature ? "냉장" : "실온"}으로 변경`);
+    };
+    storage.addEventListener("click", () => {
+      item.storageType = item.storageType === "room-temperature" ? "refrigerated" : "room-temperature";
+      renderStorage();
+    });
+    renderStorage();
+
+    const date = createElement("input", "grocery-draft-field grocery-draft-date");
+    date.type = "date";
+    date.value = item.expirationDate;
+    date.max = "9999-12-31";
+    date.setAttribute("aria-label", `${index + 1}번째 품목 소비기한 (선택)`);
+    date.addEventListener("input", () => {
+      item.expirationDate = date.value;
+    });
+
     const removeButton = createElement("button", "delete-expense", "×");
     removeButton.type = "button";
-    removeButton.setAttribute("aria-label", `${item.name} 식품 입력 취소`);
+    removeButton.setAttribute("aria-label", `${item.name} 품목 빼기`);
     removeButton.addEventListener("click", () => {
       groceryDraftItems = groceryDraftItems.filter((_, itemIndex) => itemIndex !== index);
       renderGroceryDrafts();
     });
-    row.append(detail, removeButton);
+
+    const owner = createElement("select", "grocery-draft-field grocery-draft-owner select-input");
+    owner.setAttribute("aria-label", `${index + 1}번째 품목 주인`);
+    fillOwnerOptions(owner, item.owner);
+    item.owner = owner.value;
+    owner.addEventListener("change", () => {
+      item.owner = owner.value;
+    });
+
+    row.append(name, date, storage, owner, removeButton);
     elements.groceryDraftList.append(row);
   });
 }
@@ -820,6 +870,14 @@ function enterRoom(code) {
 
 function showFeaturePage() {
   const route = window.location.hash.replace("#", "");
+  for (const link of elements.featureShortcuts) {
+    if (activeRoomCode && link.hash === window.location.hash) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+
   const routes = {
     expenses: {
       kicker: "EXPENSE & SETTLEMENT",
@@ -1047,42 +1105,56 @@ elements.groceryOwner.addEventListener("change", () => {
   groceryOwnerTouched = true;
 });
 
-function connectReceiptUpload(fileInput, uploadButton, onReceipt) {
-  uploadButton.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", async () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
+elements.groceryDraftBulkOwner.addEventListener("change", () => {
+  const picker = elements.groceryDraftBulkOwner;
+  if (picker.selectedIndex <= 0 || groceryDraftItems.length < 2) return;
 
-    uploadButton.disabled = true;
-    const buttonText = uploadButton.textContent;
-    uploadButton.textContent = "영수증 인식 중...";
-    try {
-      const receipt = await api.extractReceipt(file);
-      onReceipt(receipt);
-    } catch (error) {
-      showNotice(error.message);
-    } finally {
-      fileInput.value = "";
-      uploadButton.disabled = false;
-      uploadButton.textContent = buttonText;
-    }
-  });
-}
-
-connectReceiptUpload(elements.expenseReceiptFile, elements.expenseReceiptUpload, (receipt) => {
-  if (!Number.isSafeInteger(receipt.totalAmount) || receipt.totalAmount <= 0) {
-    showNotice("영수증에서 결제 금액을 읽지 못했습니다. 금액을 직접 확인해 주세요.");
-    return;
+  const owner = picker.value;
+  for (const item of groceryDraftItems) item.owner = owner;
+  for (const select of elements.groceryDraftList.querySelectorAll(".grocery-draft-owner")) {
+    select.value = owner;
   }
-  elements.expenseAmount.value = receipt.totalAmount;
-  showNotice(
-    receipt.validation?.totalsMatch === false
-      ? "영수증의 결제 금액을 입력했어요. 품목 합계와 다르니 금액을 확인해 주세요."
-      : `영수증의 결제 금액 ${formatWon(receipt.totalAmount)}을 입력했어요.`,
-  );
+
+  picker.selectedIndex = 0;
 });
 
-connectReceiptUpload(elements.groceryReceiptFile, elements.groceryReceiptUpload, (receipt) => {
+elements.groceryReceiptUpload.addEventListener("click", () => elements.groceryReceiptFile.click());
+elements.groceryReceiptFile.addEventListener("change", async () => {
+  const file = elements.groceryReceiptFile.files?.[0];
+  if (!file || elements.groceryReceiptUpload.disabled) return;
+
+  const roomCode = activeRoomCode;
+  const { groceryReceiptUpload: button } = elements;
+  const buttonText = button.textContent;
+  const storageType = elements.groceryStorageType.value;
+  const owner = elements.groceryOwner.value;
+  button.disabled = true;
+  button.textContent = "영수증 인식 중...";
+  elements.receiptPayment.hidden = true;
+  try {
+    const receipt = await api.extractReceipt(file);
+    if (roomCode === activeRoomCode) applyReceipt(receipt, storageType, owner);
+  } catch (error) {
+    if (roomCode === activeRoomCode) showNotice(error.message);
+  } finally {
+    elements.groceryReceiptFile.value = "";
+    button.disabled = false;
+    button.textContent = buttonText;
+  }
+});
+
+function applyReceipt(receipt, storageType, owner) {
+  receiptTotalAmount = receipt.totalAmount;
+  if (Number.isSafeInteger(receiptTotalAmount) && receiptTotalAmount > 0) {
+    elements.receiptUseAmount.textContent = `${formatWon(receiptTotalAmount)}을 지출 금액에 넣기`;
+    const totalsMismatch = receipt.validation?.totalsMatch === false;
+    elements.receiptPaymentNotice.hidden = !totalsMismatch;
+    elements.receiptPaymentNotice.textContent = totalsMismatch
+      ? "품목 합계와 결제액이 달라요. 영수증의 결제액을 확인해 주세요."
+      : "";
+    elements.receiptPayment.hidden = false;
+  }
+
   if (receipt.items.length === 0) {
     showNotice("영수증에서 등록할 식품을 찾지 못했습니다.");
     return;
@@ -1090,13 +1162,24 @@ connectReceiptUpload(elements.groceryReceiptFile, elements.groceryReceiptUpload,
   const items = receipt.items.map(({ name }) => ({
     name,
     expirationDate: "",
-    storageType: elements.groceryStorageType.value,
-    owner: elements.groceryOwner.value,
+    storageType,
+    owner,
     category: "",
   }));
   groceryDraftItems = [...groceryDraftItems, ...items];
   renderGroceryDrafts();
-  showNotice(`${items.length}개 품목을 입력 목록에 추가했어요. 확인한 뒤 식품 등록하기를 눌러 주세요.`);
+  showNotice(`${items.length}개 품목을 등록 대기 목록에 추가했어요. 확인한 뒤 냉장고에 등록을 눌러 주세요.`);
+}
+
+elements.receiptUseAmount.addEventListener("click", () => {
+  elements.expenseAmount.value = receiptTotalAmount;
+  showNotice(
+    elements.receiptPaymentNotice.hidden
+      ? `영수증의 결제 금액 ${formatWon(receiptTotalAmount)}을 입력했어요. 등록 전에 확인해 주세요.`
+      : elements.receiptPaymentNotice.textContent,
+  );
+  window.addEventListener("hashchange", () => elements.expenseAmount.focus(), { once: true });
+  window.location.hash = "expenses";
 });
 
 elements.addGroceryItem.addEventListener("click", () => {
@@ -1193,8 +1276,18 @@ elements.groceryForm.addEventListener("submit", (event) => {
     return;
   }
 
+  const invalidNameIndex = groceryDraftItems.findIndex(({ name }) => name.trim().length === 0 || name.trim().length > 50);
+  if (invalidNameIndex !== -1) {
+    showNotice("품목명을 1~50자로 입력해 주세요.");
+    elements.groceryDraftList.children[invalidNameIndex].querySelector(".grocery-draft-name").focus();
+    return;
+  }
+  for (const date of elements.groceryDraftList.querySelectorAll('input[type="date"]')) {
+    if (!date.reportValidity()) return;
+  }
+
   const items = groceryDraftItems.map(({ name, expirationDate, storageType, owner }) => ({
-    name,
+    name: name.trim(),
     expirationDate,
     storageType,
     owner,
@@ -1284,6 +1377,7 @@ elements.roomCodeInput.addEventListener("input", () => {
 
 elements.leaveRoom.addEventListener("click", () => {
   activeRoomCode = "";
+  elements.receiptPayment.hidden = true;
   localStorage.removeItem("moasseum-active-room");
   window.location.hash = "";
   elements.createdRoom.hidden = true;

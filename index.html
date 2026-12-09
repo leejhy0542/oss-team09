@@ -114,6 +114,11 @@
             <p class="section-kicker" id="feature-page-kicker"></p>
             <h1 id="feature-page-title"></h1>
           </div>
+          <nav class="feature-shortcuts" aria-label="기능 바로가기">
+            <a href="#expenses">지출</a>
+            <a href="#fridge">냉장고</a>
+            <a href="#household">장보기</a>
+          </nav>
         </header>
 
         <div class="dashboard-grid" id="dashboard-grid" hidden>
@@ -157,18 +162,6 @@
                 <button class="secondary-button amount-quick-button" type="button" data-amount-increment="1000">+1,000원</button>
                 <button class="secondary-button amount-quick-button" type="button" data-amount-increment="5000">+5,000원</button>
                 <button class="secondary-button amount-quick-button" type="button" data-amount-increment="10000">+10,000원</button>
-              </div>
-              <div class="receipt-control">
-                <input
-                  id="expense-receipt-file"
-                  class="visually-hidden"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
-                  tabindex="-1"
-                >
-                <button id="expense-receipt-upload" class="secondary-button" type="button" aria-controls="expense-receipt-file">
-                  영수증에서 결제 금액 불러오기
-                </button>
               </div>
 
               <label class="field-label" for="expense-category">카테고리</label>
@@ -216,33 +209,33 @@
               </div>
               <div class="grocery-fieldset">
                 <div class="grocery-entry-fields">
-                  <label class="visually-hidden" for="grocery-name">식품 이름</label>
-                  <input
-                    id="grocery-name"
-                    class="text-input"
-                    type="text"
-                    maxlength="50"
-                    placeholder="예: 우유"
-                    autocomplete="off"
-                  >
-                  <label class="visually-hidden" for="grocery-expiration">유통기한</label>
-                  <input
-                    id="grocery-expiration"
-                    class="text-input date-input"
-                    type="date"
-                    aria-label="유통기한 (선택)"
-                  >
-                  <label class="visually-hidden" for="grocery-storage-type">보관 방법</label>
-                  <select id="grocery-storage-type" class="text-input storage-input" aria-label="보관 방법">
-                    <option value="refrigerated">냉장 보관</option>
-                    <option value="room-temperature">실온 보관</option>
-                  </select>
-                  <button id="add-grocery-item" class="secondary-button" type="button">추가</button>
-                </div>
-                <div class="grocery-owner-row">
-                  <label class="grocery-owner-label" for="grocery-owner">주인</label>
-                  <select id="grocery-owner" class="text-input select-input owner-input"></select>
-                  <span class="grocery-owner-hint">기본은 결제한 사람이고, 다 같이 먹을 거면 공용으로 골라요.</span>
+                  <div class="grocery-entry-option grocery-entry-name">
+                    <label for="grocery-name">식품 이름</label>
+                    <input
+                      id="grocery-name"
+                      class="text-input"
+                      type="text"
+                      maxlength="50"
+                      placeholder="예: 우유"
+                      autocomplete="off"
+                    >
+                  </div>
+                  <div class="grocery-entry-option">
+                    <label for="grocery-expiration">소비기한 (선택)</label>
+                    <input id="grocery-expiration" class="text-input date-input" type="date">
+                  </div>
+                  <div class="grocery-entry-option">
+                    <label for="grocery-storage-type">보관 방식</label>
+                    <select id="grocery-storage-type" class="text-input select-input storage-input">
+                      <option value="refrigerated">냉장 보관</option>
+                      <option value="room-temperature">실온 보관</option>
+                    </select>
+                  </div>
+                  <div class="grocery-entry-option">
+                    <label for="grocery-owner">주인</label>
+                    <select id="grocery-owner" class="text-input select-input"></select>
+                  </div>
+                  <button id="add-grocery-item" class="secondary-button" type="button">목록에 추가</button>
                 </div>
                 <div class="receipt-control">
                   <input
@@ -256,12 +249,27 @@
                     영수증에서 식품 불러오기
                   </button>
                 </div>
+                <div id="grocery-draft-header" class="grocery-draft-header" hidden>
+                  <h3 id="grocery-draft-count" aria-live="polite"></h3>
+                  <select
+                    id="grocery-draft-bulk-owner"
+                    class="grocery-draft-bulk select-input"
+                    aria-label="등록 대기 품목 주인 일괄 변경"
+                    hidden
+                  ></select>
+                </div>
                 <div id="grocery-draft-list" class="grocery-draft-list"></div>
               </div>
 
-              <button id="add-grocery-expense" class="primary-button" type="submit" formnovalidate>
-                  식품 등록하기<span aria-hidden="true">→</span>
-              </button>
+              <div class="grocery-actions">
+                <div id="receipt-payment" class="grocery-receipt-payment" hidden>
+                  <p id="receipt-payment-notice" class="receipt-payment-notice" role="status" hidden></p>
+                  <button id="receipt-use-amount" class="secondary-button" type="button"></button>
+                </div>
+                <button id="add-grocery-expense" class="primary-button" type="submit" formnovalidate>
+                  냉장고에 등록<span aria-hidden="true">→</span>
+                </button>
+              </div>
             </form>
           </div>
 
