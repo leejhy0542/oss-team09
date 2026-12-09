@@ -59,6 +59,39 @@ test("1인당 부담액: 나머지 원은 결제한 사람이 낸다", () => {
   ]);
 });
 
+test("1인당 부담액: 균등 분배를 표시하기 위한 반올림 비율은 같은 금액으로 나눈다", () => {
+  assert.deepEqual(
+    calculateShares(30000, ["민지", "서준", "하은"], "민지", {
+      민지: 33.34,
+      서준: 33.33,
+      하은: 33.33,
+    }),
+    [
+      { name: "민지", amount: 10000 },
+      { name: "서준", amount: 10000 },
+      { name: "하은", amount: 10000 },
+    ],
+  );
+});
+
+test("1인당 부담액: 직접 입력한 비율로 나누고 반올림 합계는 원 단위로 맞춘다", () => {
+  assert.deepEqual(
+    calculateShares(9999, ["민지", "서준"], "민지", { 민지: 25, 서준: 75 }),
+    [
+      { name: "민지", amount: 2500 },
+      { name: "서준", amount: 7499 },
+    ],
+  );
+  assert.throws(
+    () => calculateShares(1000, ["a", "b"], "a", { a: 60, b: 30 }),
+    /100%/,
+  );
+  assert.throws(
+    () => calculateShares(1000, ["a", "b"], "a", { a: 50, c: 50 }),
+    /정산 비율/,
+  );
+});
+
 test("1인당 부담액: 0원이나 소수 금액은 거부한다", () => {
   assert.throws(() => calculateShares(0, ["a", "b"], "a"), RangeError);
   assert.throws(() => calculateShares(100.5, ["a", "b"], "a"), RangeError);
@@ -85,6 +118,20 @@ test("잔액 계산: 여러 지출을 누적하고 합계는 0이다", () => {
     ],
   });
   assert.deepEqual(balances, { a: 3000, b: -3000 });
+});
+
+test("잔액 계산: 지출별 사용자 비율을 반영한다", () => {
+  const balances = calculateBalances({
+    members: ["a", "b"],
+    expenses: [{
+      id: "1",
+      amount: 10000,
+      payer: "a",
+      participants: ["a", "b"],
+      splitPercentages: { a: 25, b: 75 },
+    }],
+  });
+  assert.deepEqual(balances, { a: 7500, b: -7500 });
 });
 
 test("잔액 계산: 완료한 송금은 잔액에서 빠진다", () => {

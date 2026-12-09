@@ -95,6 +95,13 @@ test("잘못된 입력은 400과 에러 메시지를 돌려준다", async () => 
     payer: "민지",
     participants: ["민지"],
   })).status, 400);
+  assert.equal((await call("POST", "/expenses", {
+    title: "잘못된 정산 비율",
+    amount: 1000,
+    payer: "민지",
+    participants: ["민지", "서준"],
+    splitPercentages: { 민지: 60, 서준: 30 },
+  })).status, 400);
 });
 
 test("지출이 있으면 멤버를 바꿀 수 없다", async () => {
@@ -194,4 +201,21 @@ test("식품 주인: 기본은 결제자, 따로 고를 수 있고 나중에 바
   assert.equal(total(after, "하은") - total(before, "하은"), 2);
   assert.equal(total(after, "민지") - total(before, "민지"), 1);
   assert.equal(total(after, "공용") - total(before, "공용"), 1);
+});
+
+test("지출 API는 참여자 비율을 저장하고 정산 잔액에 적용한다", async () => {
+  const before = (await call("GET", "/settlement")).body.balances;
+  const created = await call("POST", "/expenses", {
+    title: "비율 정산",
+    amount: 9999,
+    payer: "민지",
+    participants: ["민지", "서준"],
+    splitPercentages: { 민지: 25, 서준: 75 },
+  });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body.splitPercentages, { 민지: 25, 서준: 75 });
+
+  const after = (await call("GET", "/settlement")).body.balances;
+  assert.equal(after["민지"] - before["민지"], 7499);
+  assert.equal(after["서준"] - before["서준"], -7499);
 });

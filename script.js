@@ -14,6 +14,8 @@ const elements = {
   expenseName: document.querySelector("#expense-name"),
   expenseAmount: document.querySelector("#expense-amount"),
   amountQuickButtons: document.querySelector("#amount-quick-buttons"),
+  expenseReceiptFile: document.querySelector("#expense-receipt-file"),
+  expenseReceiptUpload: document.querySelector("#expense-receipt-upload"),
   expenseCategory: document.querySelector("#expense-category"),
   newExpenseCategory: document.querySelector("#new-expense-category"),
   addExpenseCategory: document.querySelector("#add-expense-category"),
@@ -24,10 +26,13 @@ const elements = {
   addGroceryItem: document.querySelector("#add-grocery-item"),
   groceryDraftList: document.querySelector("#grocery-draft-list"),
   groceryOwner: document.querySelector("#grocery-owner"),
+  groceryReceiptFile: document.querySelector("#grocery-receipt-file"),
+  groceryReceiptUpload: document.querySelector("#grocery-receipt-upload"),
   fridgeStats: document.querySelector("#fridge-stats"),
   fridgeStatsPeriod: document.querySelector("#fridge-stats-period"),
   payer: document.querySelector("#payer"),
   splitParticipants: document.querySelector("#split-participants"),
+  splitTotal: document.querySelector("#split-total"),
   memberList: document.querySelector("#member-list"),
   memberCount: document.querySelector("#member-count"),
   addMember: document.querySelector("#add-member"),
@@ -46,6 +51,23 @@ const elements = {
   shoppingItemName: document.querySelector("#shopping-item-name"),
   shoppingCount: document.querySelector("#shopping-count"),
   shoppingList: document.querySelector("#shopping-list"),
+  featureMenu: document.querySelector("#feature-menu"),
+  dashboardGrid: document.querySelector("#dashboard-grid"),
+  featurePageHeader: document.querySelector("#feature-page-header"),
+  featurePageKicker: document.querySelector("#feature-page-kicker"),
+  featurePageTitle: document.querySelector("#feature-page-title"),
+  roomEntry: document.querySelector("#room-entry"),
+  createRoom: document.querySelector("#create-room"),
+  createdRoom: document.querySelector("#created-room"),
+  createdRoomCode: document.querySelector("#created-room-code"),
+  copyRoomCode: document.querySelector("#copy-room-code"),
+  enterCreatedRoom: document.querySelector("#enter-created-room"),
+  joinRoomForm: document.querySelector("#join-room-form"),
+  roomCodeInput: document.querySelector("#room-code-input"),
+  roomEntryNotice: document.querySelector("#room-entry-notice"),
+  topbarRoom: document.querySelector("#topbar-room"),
+  activeRoomCode: document.querySelector("#active-room-code"),
+  leaveRoom: document.querySelector("#leave-room"),
 };
 
 let members = [];
@@ -57,6 +79,9 @@ let shoppingList = [];
 let settlement;
 let groceryDraftItems = [];
 let fridgeStats = [];
+let selectedParticipants = [];
+let splitPercentages = {};
+let activeRoomCode = "";
 // 주인 칸을 직접 바꿨는지. 안 바꿨으면 결제한 사람을 따라간다.
 let groceryOwnerTouched = false;
 
@@ -112,7 +137,12 @@ async function saveMembers(nextMembers) {
     showNotice(rosterError);
     return;
   }
-  await runApiAction(() => api.setMembers(nextMembers));
+  const saved = await runApiAction(() => api.setMembers(nextMembers));
+  if (saved) {
+    selectedParticipants = [...nextMembers];
+    splitPercentages = getEvenSplitPercentages(selectedParticipants);
+    renderParticipantControls();
+  }
 }
 
 function createElement(tagName, className, text) {
@@ -187,11 +217,65 @@ function renderGroceryOwner() {
   fillOwnerOptions(elements.groceryOwner, groceryOwnerTouched ? previous : elements.payer.value);
 }
 
+function getEvenSplitPercentages(participants) {
+  const baseBasisPoints = Math.floor(10000 / participants.length);
+  const remainder = 10000 % participants.length;
+  return Object.fromEntries(
+    participants.map((name, index) => [
+      name,
+      (baseBasisPoints + (index < remainder ? 1 : 0)) / 100,
+    ]),
+  );
+}
+
+function updateSplitTotal() {
+  const checked = Array.from(
+    elements.splitParticipants.querySelectorAll('input[name="split"]:checked'),
+  );
+  const values = checked.map((checkbox) => {
+    const input = checkbox.closest(".participant-option")
+      ?.querySelector(".split-percent-input");
+    const value = input?.value.trim() ?? "";
+    if (value === "") return null;
+    const percentage = Number(value);
+    if (
+      !Number.isFinite(percentage) ||
+      percentage < 0 ||
+      percentage > 100 ||
+      Math.abs(percentage * 100 - Math.round(percentage * 100)) > 1e-8
+    ) {
+      return null;
+    }
+    return Math.round(percentage * 100);
+  });
+  const valid = values.length > 0 && values.every((value) => value !== null);
+  const total = valid ? values.reduce((sum, value) => sum + value, 0) : 0;
+  const matches = valid && total === 10000;
+  elements.splitTotal.textContent = valid
+    ? `비율 합계 ${(total / 100).toFixed(2)}% / 100%`
+    : "참여자 비율을 모두 입력해 주세요.";
+  elements.splitTotal.classList.toggle("is-invalid", !matches);
+}
+
 function renderParticipantControls() {
   // 다시 그려도 고른 결제자가 초기화되지 않게 기억해 둔다
   const previousPayer = elements.payer.value;
   elements.payer.replaceChildren();
   elements.splitParticipants.replaceChildren();
+
+  selectedParticipants = members.filter((name) => selectedParticipants.includes(name));
+  if (selectedParticipants.length === 0) {
+    selectedParticipants = [...members];
+    splitPercentages = getEvenSplitPercentages(selectedParticipants);
+  } else {
+    const defaults = getEvenSplitPercentages(selectedParticipants);
+    splitPercentages = Object.fromEntries(
+      selectedParticipants.map((name) => [
+        name,
+        splitPercentages[name] ?? defaults[name],
+      ]),
+    );
+  }
 
   members.forEach((name, index) => {
     const payerOption = createElement("option", "", name || `이름 ${index + 1}`);
@@ -199,17 +283,35 @@ function renderParticipantControls() {
     payerOption.selected = name === previousPayer;
     elements.payer.append(payerOption);
 
+    const participant = createElement("div", "participant-option");
     const label = createElement("label", "participant-chip");
     const checkbox = createElement("input");
     checkbox.type = "checkbox";
     checkbox.name = "split";
     checkbox.value = name;
-    checkbox.checked = true;
+    checkbox.checked = selectedParticipants.includes(name);
     checkbox.id = `split-${index}`;
     const text = createElement("span", "", name || `이름 ${index + 1}`);
     label.append(checkbox, text);
-    elements.splitParticipants.append(label);
+
+    const percentageLabel = createElement("label", "split-percent-control");
+    percentageLabel.htmlFor = `split-percentage-${index}`;
+    const percentageInput = createElement("input", "split-percent-input");
+    percentageInput.type = "number";
+    percentageInput.min = "0";
+    percentageInput.max = "100";
+    percentageInput.step = "0.01";
+    percentageInput.inputMode = "decimal";
+    percentageInput.name = "splitPercentage";
+    percentageInput.id = `split-percentage-${index}`;
+    percentageInput.value = String(splitPercentages[name] ?? 0);
+    percentageInput.disabled = !checkbox.checked;
+    percentageInput.setAttribute("aria-label", `${name} 정산 비율`);
+    percentageLabel.append(percentageInput, createElement("span", "", "%"));
+    participant.append(label, percentageLabel);
+    elements.splitParticipants.append(participant);
   });
+  updateSplitTotal();
 }
 
 function renderExpenseCategories() {
@@ -368,12 +470,17 @@ function renderExpenses() {
     const dateLabel = Number.isNaN(date.getTime())
       ? ""
       : `${date.toLocaleDateString("ko-KR")} · `;
+    const participantsLabel = expense.splitPercentages
+      ? expense.participants
+          .map((name) => `${name} ${expense.splitPercentages[name]}%`)
+          .join(", ")
+      : expense.participants.join(", ");
     info.append(
       createElement(
         "p",
         "expense-meta",
         `${expense.category ?? "기타"} · ${dateLabel}${expense.payer} 결제 · ${
-          expense.participants.join(", ")
+            participantsLabel
         } 부담${
           expense.groceryItems?.length
             ? ` · 식품 ${expense.groceryItems.join(", ")}`
@@ -690,6 +797,124 @@ function render() {
   renderShoppingList();
 }
 
+function generateRoomCode() {
+  const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const values = new Uint32Array(6);
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(values);
+  } else {
+    values.forEach((_, index) => {
+      values[index] = Math.floor(Math.random() * characters.length);
+    });
+  }
+  return Array.from(values, (value) => characters[value % characters.length]).join("");
+}
+
+function enterRoom(code) {
+  activeRoomCode = code.toUpperCase();
+  localStorage.setItem("moasseum-active-room", activeRoomCode);
+  window.location.hash = "";
+  elements.roomEntryNotice.textContent = "";
+  showFeaturePage();
+}
+
+function showFeaturePage() {
+  const route = window.location.hash.replace("#", "");
+  const routes = {
+    expenses: {
+      kicker: "EXPENSE & SETTLEMENT",
+      title: "공동 비용 및 정산",
+    },
+    fridge: {
+      kicker: "FOOD & FRIDGE",
+      title: "식품 및 냉장고",
+    },
+    household: {
+      kicker: "SHOPPING & ROOMMATES",
+      title: "장보기 및 구성원",
+    },
+  };
+
+  if (!activeRoomCode) {
+    elements.roomEntry.hidden = false;
+    elements.featureMenu.hidden = true;
+    elements.featurePageHeader.hidden = true;
+    elements.dashboardGrid.hidden = true;
+    elements.topbarRoom.hidden = true;
+    window.scrollTo({ top: 0 });
+    return;
+  }
+
+  elements.topbarRoom.hidden = false;
+  elements.activeRoomCode.textContent = activeRoomCode;
+  elements.roomEntry.hidden = true;
+
+  if (!routes[route]) {
+    elements.featureMenu.hidden = false;
+    elements.featurePageHeader.hidden = true;
+    elements.dashboardGrid.hidden = true;
+    window.scrollTo({ top: 0 });
+    return;
+  }
+
+  elements.featureMenu.hidden = true;
+  elements.featurePageHeader.hidden = false;
+  elements.dashboardGrid.hidden = false;
+  elements.featurePageKicker.textContent = routes[route].kicker;
+  elements.featurePageTitle.textContent = routes[route].title;
+
+  const expenseCard = document.querySelector(".expense-card");
+  const groceryCard = document.querySelector(".grocery-card");
+  const settlementCard = document.querySelector(".settlement-card");
+  const historyCard = document.querySelector(".history-card");
+  const monthlyCard = document.querySelector(".monthly-summary-card");
+  const fridgeCard = document.querySelector(".fridge-card");
+  const fridgeStatsCard = document.querySelector(".fridge-stats-card");
+  const shoppingCard = document.querySelector(".shopping-card");
+  const membersCard = document.querySelector(".members-card");
+  const formGrid = document.querySelector(".shopping-form-grid");
+
+  [
+    expenseCard,
+    groceryCard,
+    settlementCard,
+    historyCard,
+    monthlyCard,
+    fridgeCard,
+    fridgeStatsCard,
+    shoppingCard,
+    membersCard,
+  ].forEach((card) => {
+    if (card) card.hidden = true;
+  });
+
+  if (route === "expenses") {
+    formGrid.classList.add("expense-route");
+    formGrid.classList.remove("fridge-route");
+    formGrid.hidden = false;
+    groceryCard.hidden = true;
+    expenseCard.hidden = false;
+    settlementCard.hidden = false;
+    historyCard.hidden = false;
+    monthlyCard.hidden = false;
+  } else if (route === "fridge") {
+    formGrid.classList.add("fridge-route");
+    formGrid.classList.remove("expense-route");
+    formGrid.hidden = false;
+    expenseCard.hidden = true;
+    groceryCard.hidden = false;
+    fridgeCard.hidden = false;
+    fridgeStatsCard.hidden = false;
+  } else {
+    formGrid.classList.remove("expense-route", "fridge-route");
+    formGrid.hidden = true;
+    shoppingCard.hidden = false;
+    membersCard.hidden = false;
+  }
+
+  window.scrollTo({ top: 0 });
+}
+
 elements.memberList.addEventListener("input", (event) => {
   if (!(event.target instanceof HTMLInputElement)) {
     return;
@@ -698,6 +923,8 @@ elements.memberList.addEventListener("input", (event) => {
     elements.memberList.querySelectorAll('input[type="text"]'),
     (input) => input.value.trim(),
   );
+  selectedParticipants = [...members];
+  splitPercentages = getEvenSplitPercentages(selectedParticipants);
   renderParticipantControls();
 
   const rosterError = getRosterError();
@@ -706,6 +933,44 @@ elements.memberList.addEventListener("input", (event) => {
     return;
   }
   showNotice("");
+});
+
+elements.splitParticipants.addEventListener("change", (event) => {
+  if (
+    !(event.target instanceof HTMLInputElement) ||
+    event.target.name !== "split"
+  ) {
+    return;
+  }
+  const nextParticipants = Array.from(
+    elements.splitParticipants.querySelectorAll('input[name="split"]:checked'),
+    (checkbox) => checkbox.value,
+  );
+  if (nextParticipants.length === 0) {
+    event.target.checked = true;
+    showNotice("정산에 포함할 사람을 한 명 이상 선택해 주세요.");
+    return;
+  }
+  selectedParticipants = nextParticipants;
+  splitPercentages = getEvenSplitPercentages(selectedParticipants);
+  renderParticipantControls();
+  showNotice("");
+});
+
+elements.splitParticipants.addEventListener("input", (event) => {
+  if (
+    !(event.target instanceof HTMLInputElement) ||
+    event.target.name !== "splitPercentage"
+  ) {
+    return;
+  }
+  const participant = event.target.closest(".participant-option");
+  const checkbox = participant?.querySelector('input[name="split"]');
+  if (checkbox) {
+    splitPercentages[checkbox.value] =
+      event.target.value.trim() === "" ? "" : Number(event.target.value);
+  }
+  updateSplitTotal();
 });
 
 elements.memberList.addEventListener("change", () => {
@@ -782,6 +1047,58 @@ elements.groceryOwner.addEventListener("change", () => {
   groceryOwnerTouched = true;
 });
 
+function connectReceiptUpload(fileInput, uploadButton, onReceipt) {
+  uploadButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+
+    uploadButton.disabled = true;
+    const buttonText = uploadButton.textContent;
+    uploadButton.textContent = "영수증 인식 중...";
+    try {
+      const receipt = await api.extractReceipt(file);
+      onReceipt(receipt);
+    } catch (error) {
+      showNotice(error.message);
+    } finally {
+      fileInput.value = "";
+      uploadButton.disabled = false;
+      uploadButton.textContent = buttonText;
+    }
+  });
+}
+
+connectReceiptUpload(elements.expenseReceiptFile, elements.expenseReceiptUpload, (receipt) => {
+  if (!Number.isSafeInteger(receipt.totalAmount) || receipt.totalAmount <= 0) {
+    showNotice("영수증에서 결제 금액을 읽지 못했습니다. 금액을 직접 확인해 주세요.");
+    return;
+  }
+  elements.expenseAmount.value = receipt.totalAmount;
+  showNotice(
+    receipt.validation?.totalsMatch === false
+      ? "영수증의 결제 금액을 입력했어요. 품목 합계와 다르니 금액을 확인해 주세요."
+      : `영수증의 결제 금액 ${formatWon(receipt.totalAmount)}을 입력했어요.`,
+  );
+});
+
+connectReceiptUpload(elements.groceryReceiptFile, elements.groceryReceiptUpload, (receipt) => {
+  if (receipt.items.length === 0) {
+    showNotice("영수증에서 등록할 식품을 찾지 못했습니다.");
+    return;
+  }
+  const items = receipt.items.map(({ name }) => ({
+    name,
+    expirationDate: "",
+    storageType: elements.groceryStorageType.value,
+    owner: elements.groceryOwner.value,
+    category: "",
+  }));
+  groceryDraftItems = [...groceryDraftItems, ...items];
+  renderGroceryDrafts();
+  showNotice(`${items.length}개 품목을 입력 목록에 추가했어요. 확인한 뒤 식품 등록하기를 눌러 주세요.`);
+});
+
 elements.addGroceryItem.addEventListener("click", () => {
   const name = elements.groceryName.value.trim();
   if (name === "") {
@@ -822,6 +1139,15 @@ elements.form.addEventListener("submit", (event) => {
     elements.splitParticipants.querySelectorAll('input[name="split"]:checked'),
     (checkbox) => checkbox.value,
   );
+  const percentages = {};
+  for (const checkbox of elements.splitParticipants.querySelectorAll(
+    'input[name="split"]:checked',
+  )) {
+    const input = checkbox.closest(".participant-option")
+      ?.querySelector(".split-percent-input");
+    percentages[checkbox.value] =
+      input?.value.trim() === "" ? NaN : Number(input?.value);
+  }
 
   if (title === "") {
     showNotice("지출 내용을 입력해 주세요.");
@@ -839,7 +1165,7 @@ elements.form.addEventListener("submit", (event) => {
   }
 
   try {
-    calculateShares(amount, participants, payer);
+    calculateShares(amount, participants, payer, percentages);
   } catch (error) {
     showNotice(error.message);
     return;
@@ -851,6 +1177,7 @@ elements.form.addEventListener("submit", (event) => {
     category: elements.expenseCategory.value,
     payer,
     participants,
+    splitPercentages: percentages,
   };
   void runApiAction(async () => {
     await api.addExpense(expense);
@@ -915,4 +1242,60 @@ elements.clearExpenses.addEventListener("click", () => {
   void runApiAction(() => api.clearExpenses());
 });
 
+elements.createRoom.addEventListener("click", () => {
+  const code = generateRoomCode();
+  elements.createdRoomCode.textContent = code;
+  elements.createdRoom.hidden = false;
+  elements.roomEntryNotice.textContent = "새 방 코드가 생성되었습니다.";
+});
+
+elements.copyRoomCode.addEventListener("click", async () => {
+  const code = elements.createdRoomCode.textContent;
+  try {
+    await navigator.clipboard.writeText(code);
+    elements.roomEntryNotice.textContent = "방 코드를 복사했습니다.";
+  } catch {
+    elements.roomEntryNotice.textContent = `방 코드: ${code}`;
+  }
+});
+
+elements.enterCreatedRoom.addEventListener("click", () => {
+  const code = elements.createdRoomCode.textContent;
+  if (code) enterRoom(code);
+});
+
+elements.joinRoomForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const code = elements.roomCodeInput.value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    elements.roomEntryNotice.textContent = "방 코드는 영문과 숫자 6자리로 입력해 주세요.";
+    elements.roomCodeInput.focus();
+    return;
+  }
+  enterRoom(code);
+});
+
+elements.roomCodeInput.addEventListener("input", () => {
+  elements.roomCodeInput.value = elements.roomCodeInput.value
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
+});
+
+elements.leaveRoom.addEventListener("click", () => {
+  activeRoomCode = "";
+  localStorage.removeItem("moasseum-active-room");
+  window.location.hash = "";
+  elements.createdRoom.hidden = true;
+  elements.joinRoomForm.reset();
+  showFeaturePage();
+});
+
+activeRoomCode =
+  (localStorage.getItem("moasseum-active-room") || "")
+    .trim()
+    .toUpperCase();
+
 void refreshState().catch((error) => showNotice(error.message));
+window.addEventListener("hashchange", showFeaturePage);
+showFeaturePage();

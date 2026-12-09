@@ -18,13 +18,105 @@
           <span class="brand-mark" aria-hidden="true">m</span>
           <span>모아씀</span>
         </a>
-        <span class="topbar-caption">우리 집 공동 장부</span>
+        <div class="topbar-room" id="topbar-room" hidden>
+          <span id="active-room-code"></span>
+          <button id="leave-room" type="button">나가기</button>
+        </div>
       </header>
 
       <main>
         <p id="state-notice" class="state-notice" role="status" aria-live="polite"></p>
 
-        <div class="dashboard-grid">
+        <section id="room-entry" class="room-entry" aria-labelledby="room-entry-title">
+          <div class="room-entry-copy">
+            <p class="section-kicker">MOASSUM ROOM</p>
+            <h1 id="room-entry-title">모아씀 방에 입장하세요</h1>
+            <p>방 코드를 만들어 새 방을 시작하거나,<br>함께 쓰는 사람의 방 코드로 입장하세요.</p>
+          </div>
+          <div class="room-entry-panel">
+            <div class="room-entry-actions">
+              <button id="create-room" class="room-action room-action-create" type="button">
+                <span class="room-action-icon" aria-hidden="true">＋</span>
+                <span>
+                  <strong>새 방 만들기</strong>
+                  <small>새 방 코드를 생성합니다</small>
+                </span>
+              </button>
+              <div id="created-room" class="created-room" hidden>
+                <span>생성된 방 코드</span>
+                <strong id="created-room-code"></strong>
+                <button id="copy-room-code" type="button">코드 복사</button>
+                <button id="enter-created-room" type="button">방 입장</button>
+              </div>
+            </div>
+
+            <div class="room-entry-divider"><span>또는</span></div>
+
+            <form id="join-room-form" class="join-room-form">
+              <label for="room-code-input">방 코드로 입장</label>
+              <div class="join-room-row">
+                <input
+                  id="room-code-input"
+                  class="text-input"
+                  type="text"
+                  minlength="6"
+                  maxlength="6"
+                  pattern="[A-Za-z0-9]{6}"
+                  placeholder="예: A7K2Q9"
+                  autocomplete="off"
+                  aria-describedby="room-entry-notice"
+                  required
+                >
+                <button class="primary-button" type="submit">입장하기 →</button>
+              </div>
+              <p id="room-entry-notice" class="room-entry-notice" role="status" aria-live="polite"></p>
+            </form>
+          </div>
+        </section>
+
+        <section id="feature-menu" class="feature-menu" aria-labelledby="feature-menu-title" hidden>
+          <div class="feature-menu-heading">
+            <p class="section-kicker">SHARED HOME</p>
+            <h1 id="feature-menu-title">무엇을 관리할까요?</h1>
+            <p>공동 생활에 필요한 기능을 선택하세요.</p>
+          </div>
+          <nav class="feature-menu-grid" aria-label="공동 생활 기능 목록">
+            <a class="feature-menu-card" href="#expenses">
+              <span class="feature-menu-icon" aria-hidden="true">₩</span>
+              <span class="feature-menu-copy">
+                <strong>공동 비용 및 정산</strong>
+                <small>지출 등록 · 현재 정산 · 월별 소비 · 내역</small>
+              </span>
+              <span class="feature-menu-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="feature-menu-card" href="#fridge">
+              <span class="feature-menu-icon" aria-hidden="true">◉</span>
+              <span class="feature-menu-copy">
+                <strong>식품 및 냉장고</strong>
+                <small>식품 등록 · 공용 냉장고 · 사람별 기록</small>
+              </span>
+              <span class="feature-menu-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="feature-menu-card" href="#household">
+              <span class="feature-menu-icon" aria-hidden="true">＋</span>
+              <span class="feature-menu-copy">
+                <strong>장보기 및 구성원</strong>
+                <small>다음 장보기 · 함께 사는 사람 관리</small>
+              </span>
+              <span class="feature-menu-arrow" aria-hidden="true">→</span>
+            </a>
+          </nav>
+        </section>
+
+        <header id="feature-page-header" class="feature-page-header" hidden>
+          <a class="feature-back-link" href="#" aria-label="첫 화면으로 돌아가기">← 처음으로</a>
+          <div>
+            <p class="section-kicker" id="feature-page-kicker"></p>
+            <h1 id="feature-page-title"></h1>
+          </div>
+        </header>
+
+        <div class="dashboard-grid" id="dashboard-grid" hidden>
           <div class="shopping-form-grid">
             <form id="expense-form" class="card expense-card" aria-labelledby="expense-title">
               <div class="section-heading">
@@ -66,6 +158,18 @@
                 <button class="secondary-button amount-quick-button" type="button" data-amount-increment="5000">+5,000원</button>
                 <button class="secondary-button amount-quick-button" type="button" data-amount-increment="10000">+10,000원</button>
               </div>
+              <div class="receipt-control">
+                <input
+                  id="expense-receipt-file"
+                  class="visually-hidden"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                  tabindex="-1"
+                >
+                <button id="expense-receipt-upload" class="secondary-button" type="button" aria-controls="expense-receipt-file">
+                  영수증에서 결제 금액 불러오기
+                </button>
+              </div>
 
               <label class="field-label" for="expense-category">카테고리</label>
               <select id="expense-category" name="category" class="text-input select-input">
@@ -93,8 +197,10 @@
               <select id="payer" name="payer" class="text-input select-input"></select>
 
               <fieldset class="participant-fieldset">
-                <legend class="field-label">정산 포함 인원</legend>
+                <legend class="field-label">정산 포함 인원 및 비율</legend>
+                <p class="field-hint">참여자 비율을 직접 입력해 주세요. 합계가 100%여야 해요.</p>
                 <div id="split-participants" class="participant-options"></div>
+                <p id="split-total" class="split-total" aria-live="polite"></p>
               </fieldset>
 
               <button class="primary-button" type="submit">정산에 추가하기 <span aria-hidden="true">→</span></button>
@@ -137,6 +243,18 @@
                   <label class="grocery-owner-label" for="grocery-owner">주인</label>
                   <select id="grocery-owner" class="text-input select-input owner-input"></select>
                   <span class="grocery-owner-hint">기본은 결제한 사람이고, 다 같이 먹을 거면 공용으로 골라요.</span>
+                </div>
+                <div class="receipt-control">
+                  <input
+                    id="grocery-receipt-file"
+                    class="visually-hidden"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                    tabindex="-1"
+                  >
+                  <button id="grocery-receipt-upload" class="secondary-button" type="button" aria-controls="grocery-receipt-file">
+                    영수증에서 식품 불러오기
+                  </button>
                 </div>
                 <div id="grocery-draft-list" class="grocery-draft-list"></div>
               </div>

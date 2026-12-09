@@ -13,6 +13,16 @@ async function request(method, path, body) {
 
 export const api = {
   getState: () => request("GET", "/state"),
+  extractReceipt: async (file) => {
+    const response = await fetch("/api/receipts/extract", {
+      method: "POST",
+      headers: { "Content-Type": file.type },
+      body: file,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error ?? `요청 실패 (${response.status})`);
+    return data;
+  },
   setMembers: (members) => request("PUT", "/members", { members }),
   addExpenseCategory: (category) => request("POST", "/categories", { category }),
   deleteExpenseCategory: (category) =>

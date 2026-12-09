@@ -78,7 +78,7 @@ export function calculateMonthlyCategoryTotals(
 }
 
 //공동 비용 계산 규칙 함수
-export function calculateShares(amount, participants, payer) {
+export function calculateShares(amount, participants, payer, percentages) {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     throw new RangeError("금액은 1원 이상의 안전한 정수여야 합니다.");
   }
@@ -102,6 +102,76 @@ export function calculateShares(amount, participants, payer) {
     payer !== payer.trim()
   ) {
     throw new TypeError("결제한 사람을 지정해야 합니다.");
+  }
+
+  if (percentages !== undefined) {
+    if (
+      percentages === null ||
+      typeof percentages !== "object" ||
+      Array.isArray(percentages)
+    ) {
+      throw new TypeError("정산 비율은 사람별 비율 객체여야 합니다.");
+    }
+
+    const percentageEntries = Object.entries(percentages);
+    if (
+      percentageEntries.length !== participants.length ||
+      percentageEntries.some(([name, percentage]) =>
+        !participants.includes(name) ||
+        typeof percentage !== "number" ||
+        !Number.isFinite(percentage) ||
+        percentage < 0 ||
+        percentage > 100 ||
+        Math.abs(percentage * 100 - Math.round(percentage * 100)) > 1e-8
+      )
+    ) {
+      throw new TypeError("참여자별 정산 비율은 0~100 사이의 소수점 둘째 자리까지 입력해 주세요.");
+    }
+
+    const totalBasisPoints = percentageEntries.reduce(
+      (total, [, percentage]) => total + Math.round(percentage * 100),
+      0,
+    );
+    if (totalBasisPoints !== 10000) {
+      throw new RangeError("정산 비율의 합계는 100%여야 합니다.");
+    }
+
+    const evenShareBasisPoints = Math.floor(10000 / participants.length);
+    const evenShareRemainder = 10000 % participants.length;
+    const basisPoints = participants.map((name) =>
+      Math.round(percentages[name] * 100),
+    );
+    const isRoundedEvenSplit =
+      basisPoints.filter((value) => value === evenShareBasisPoints + 1).length ===
+        evenShareRemainder &&
+      basisPoints.every(
+        (value) =>
+          value === evenShareBasisPoints ||
+          value === evenShareBasisPoints + 1,
+      );
+
+    if (!isRoundedEvenSplit) {
+      const shares = participants.map((name, index) => {
+        const weightedAmount = BigInt(amount) * BigInt(basisPoints[index]);
+        return {
+          name,
+          amount: Number(weightedAmount / 10000n),
+          remainder: weightedAmount % 10000n,
+          index,
+        };
+      });
+      const remaining =
+        amount - shares.reduce((total, share) => total + share.amount, 0);
+      const remainderOrder = [...shares].sort((left, right) => {
+        if (left.remainder > right.remainder) return -1;
+        if (left.remainder < right.remainder) return 1;
+        return left.index - right.index;
+      });
+      for (let index = 0; index < remaining; index += 1) {
+        remainderOrder[index].amount += 1;
+      }
+      return shares.map(({ name, amount: share }) => ({ name, amount: share }));
+    }
   }
 
   const baseShare = Math.floor(amount / participants.length);
