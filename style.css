@@ -1286,7 +1286,12 @@ a:focus-visible {
   clip-path: inset(50%);
 }
 
+.grocery-card {
+  --grocery-section-gap: 24px;
+}
+
 .grocery-fieldset {
+  --grocery-columns: minmax(0, 1fr) 145px 120px 115px 90px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1318,16 +1323,72 @@ a:focus-visible {
   line-height: 1.55;
 }
 
-.grocery-entry-fields {
+.grocery-entry-fields,
+.grocery-draft-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 145px 120px auto;
+  grid-template-columns: var(--grocery-columns);
   gap: 7px;
+}
+
+.grocery-entry-fields {
+  align-items: end;
 }
 
 .grocery-entry-fields .text-input {
   min-height: 41px;
   padding: 0 10px;
   font-size: 12px;
+}
+
+.grocery-entry-option {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.grocery-entry-option label {
+  color: #45554b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.grocery-entry-fields .select-input {
+  padding-right: 26px;
+  background-position: right 9px center;
+}
+
+.grocery-draft-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--grocery-section-gap);
+}
+
+.grocery-draft-header h3 {
+  margin: 0;
+  color: #45554b;
+  font-size: 13px;
+}
+
+.grocery-draft-bulk {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 24px 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  background-position: right 6px center;
+  color: var(--green-dark);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.grocery-draft-bulk:hover,
+.grocery-draft-bulk:focus {
+  background-color: var(--green-pale);
 }
 
 .secondary-button {
@@ -1358,10 +1419,9 @@ a:focus-visible {
 }
 
 .grocery-draft-list:not(:empty) {
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
-.grocery-draft-row,
 .shopping-item {
   display: flex;
   min-height: 42px;
@@ -1373,14 +1433,118 @@ a:focus-visible {
   border-radius: 9px;
 }
 
-.grocery-draft-detail {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 9px;
+.grocery-draft-list {
+  gap: 0;
 }
 
-.grocery-draft-name,
+.grocery-draft-row {
+  min-height: 44px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.grocery-draft-row .delete-expense {
+  justify-self: end;
+}
+
+.grocery-draft-field {
+  min-height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background-color: transparent;
+  color: #405147;
+  font-size: 12px;
+  text-align: right;
+}
+
+.grocery-draft-field:hover,
+.grocery-draft-field:focus,
+.grocery-draft-field:focus-within {
+  background-color: var(--green-pale);
+}
+
+.grocery-draft-name {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.grocery-draft-storage {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+
+.grocery-draft-date {
+  min-width: 0;
+}
+
+.grocery-draft-date::-webkit-datetime-edit {
+  text-align: right;
+}
+
+.grocery-draft-date::-webkit-date-and-time-value {
+  text-align: right;
+}
+
+.grocery-draft-owner {
+  min-width: 0;
+  padding-right: 22px;
+  text-align-last: right;
+  background-position: right 6px center;
+  cursor: pointer;
+}
+
+@media (max-width: 680px) {
+  .grocery-entry-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .grocery-entry-name {
+    grid-column: 1 / -1;
+  }
+
+  .grocery-draft-row {
+    grid-template-columns: minmax(105px, 1fr) auto minmax(0, 1fr) 28px;
+  }
+
+  .grocery-draft-name {
+    grid-column: 1 / -2;
+  }
+
+  .grocery-draft-row .delete-expense {
+    grid-area: 1 / -2;
+  }
+}
+
+.grocery-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: var(--grocery-section-gap);
+}
+
+.grocery-actions .primary-button {
+  margin-top: 0;
+}
+
+.grocery-receipt-payment {
+  display: grid;
+  gap: 6px;
+}
+
+.grocery-receipt-payment .secondary-button {
+  min-height: 49px;
+  font-size: 14px;
+}
+
+.receipt-payment-notice {
+  margin: 0;
+  color: #845420;
+  font-size: 12px;
+}
+
 .shopping-item-name {
   overflow: hidden;
   color: #405147;
@@ -1388,12 +1552,6 @@ a:focus-visible {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.grocery-draft-expiry {
-  flex: 0 0 auto;
-  color: #929c93;
-  font-size: 10px;
 }
 
 .fridge-card .section-description {
@@ -1616,32 +1774,6 @@ a:focus-visible {
 }
 
 /* 사람별 냉장고 기록 (계산 규칙 5번) */
-.grocery-owner-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.grocery-owner-label {
-  color: #45554b;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.grocery-owner-row .owner-input {
-  width: 140px;
-  min-height: 36px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
-.grocery-owner-hint {
-  color: #929c93;
-  font-size: 11px;
-}
-
 .fridge-owner {
   display: inline-flex;
   align-items: center;
@@ -1846,10 +1978,6 @@ a:focus-visible {
     grid-row: 8;
   }
 
-  .grocery-entry-fields {
-    grid-template-columns: minmax(0, 1fr) 120px 112px auto;
-  }
-
   .fridge-item {
     align-items: flex-start;
   }
@@ -1875,25 +2003,6 @@ a:focus-visible {
   .menu-suggestion-heading .secondary-button {
     grid-column: 2;
     justify-self: start;
-  }
-
-  .grocery-entry-fields {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .grocery-entry-fields .date-input {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .grocery-entry-fields .storage-input {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  .grocery-entry-fields .secondary-button {
-    grid-column: 2;
-    grid-row: 1 / span 3;
   }
 
   .fridge-item {
