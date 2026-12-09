@@ -58,6 +58,7 @@ const elements = {
   featureMenu: document.querySelector("#feature-menu"),
   dashboardGrid: document.querySelector("#dashboard-grid"),
   featurePageHeader: document.querySelector("#feature-page-header"),
+  featureShortcuts: document.querySelectorAll(".feature-shortcuts a"),
   featurePageKicker: document.querySelector("#feature-page-kicker"),
   featurePageTitle: document.querySelector("#feature-page-title"),
   roomEntry: document.querySelector("#room-entry"),
@@ -869,6 +870,14 @@ function enterRoom(code) {
 
 function showFeaturePage() {
   const route = window.location.hash.replace("#", "");
+  for (const link of elements.featureShortcuts) {
+    if (activeRoomCode && link.hash === window.location.hash) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+
   const routes = {
     expenses: {
       kicker: "EXPENSE & SETTLEMENT",
