@@ -16,8 +16,8 @@ export function createDefaultState() {
 }
 
 // filePath가 없으면 메모리에만 저장한다 (테스트용).
-export async function createStore(filePath) {
-  let state = createDefaultState();
+export async function createStore(filePath, { createInitialState = createDefaultState } = {}) {
+  let state;
   if (filePath) {
     try {
       state = { ...createDefaultState(), ...JSON.parse(await readFile(filePath, "utf8")) };
@@ -25,6 +25,7 @@ export async function createStore(filePath) {
       if (error.code !== "ENOENT") throw error;
     }
   }
+  state ??= createInitialState();
 
   let queue = Promise.resolve();
 
