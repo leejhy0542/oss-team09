@@ -72,5 +72,7 @@ export const api = {
 
   getShoppingList: () => request("GET", "/shopping-list"),
   addShoppingItem: (name) => request("POST", "/shopping-list", { name }),
+  setShoppingItemCompleted: (id, completed) =>
+    request("PATCH", `/shopping-list/${encodeURIComponent(id)}`, { completed }),
   deleteShoppingItem: (id) => request("DELETE", `/shopping-list/${encodeURIComponent(id)}`),
 };
