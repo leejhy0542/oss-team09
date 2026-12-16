@@ -1644,6 +1644,34 @@ a:focus-visible {
   font-size: 12px;
 }
 
+.shopping-item-label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.shopping-item-checkbox {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+
+.shopping-item:has(.shopping-item-checkbox:checked) {
+  order: 1;
+}
+
+.shopping-item-checkbox:checked + .shopping-item-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
 .shopping-item-name {
   overflow: hidden;
   color: #405147;
@@ -1950,6 +1978,13 @@ a:focus-visible {
 
 .shopping-form .text-input {
   min-height: 41px;
+  font-size: 12px;
+}
+
+.shopping-duplicate {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a34a3b;
   font-size: 12px;
 }
 

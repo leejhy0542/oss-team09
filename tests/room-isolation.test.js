@@ -186,3 +186,34 @@ test("등록한 식품을 현재 방에서 부분 수정하거나 삭제할 수 
   assert.equal((await call("DELETE", path, { code })).status, 204);
   assert.deepEqual((await call("GET", "/fridge", { code })).body, []);
 });
+
+test("장보기 구매 상태는 같은 방에서 재입장 후에도 공유되고 다른 방에는 반영되지 않는다", async () => {
+  const code = (await call("POST", "/rooms")).body.code;
+  const other = (await call("POST", "/rooms")).body.code;
+  const body = { name: "오이" };
+  const item = (await call("POST", "/shopping-list", { code, body })).body;
+  const second = (await call("POST", "/shopping-list", { code: other, body })).body;
+  const path = `/shopping-list/${item.id}`;
+  assert.equal((await call("PATCH", path, { code, body: { completed: true } })).status, 200);
+  const joined = (await call("GET", `/rooms/${code}`)).body.code;
+  assert.equal(joined, code);
+  assert.deepEqual((await call("GET", "/state", { code: joined })).body.shoppingList, [{ ...item, completed: true }]);
+  assert.equal((await call("PATCH", path, { code: other, body: { completed: false } })).status, 404);
+  assert.deepEqual((await call("GET", "/shopping-list", { code: other })).body, [{ ...second, completed: false }]);
+  assert.equal((await call("GET", "/shopping-list", { code })).body[0].completed, true);
+  assert.equal((await call("PATCH", path, { code: joined, body: { completed: false } })).status, 200);
+  assert.deepEqual((await call("GET", "/shopping-list", { code })).body, [item]);
+});
+
+test("구매 상태가 없는 기존 품목은 조회만으로 저장 데이터를 바꾸지 않는다", async () => {
+  const { code } = await rooms.createRoom();
+  const item = { id: "legacy", name: "대파" };
+  const store = await rooms.loadStore(code);
+  await store.update((s) => ({ ...s, shoppingList: [item] }));
+  const expected = [{ ...item, completed: false }];
+  assert.deepEqual((await call("GET", "/shopping-list", { code })).body, expected);
+  assert.deepEqual((await call("GET", "/state", { code })).body.shoppingList, expected);
+  assert.deepEqual((await rooms.loadStore(code)).get().shoppingList, [item]);
+  assert.equal((await call("PATCH", "/shopping-list/legacy", { code, body: { completed: true } })).status, 200);
+  assert.deepEqual((await rooms.loadStore(code)).get().shoppingList, [{ ...item, completed: true }]);
+});

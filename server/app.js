@@ -142,12 +142,16 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
     },
   );
 
+  // 기존 품목은 저장 데이터를 변경하지 않고 조회할 때 미구매로 표시한다.
+  const withShoppingStatus = (items) => items.map((item) => ({ completed: false, ...item }));
+
   // 첫 화면을 그릴 때 한 번에 받는 전체 상태
   api.get("/state", (req, res) => {
     const state = getStore(req).get();
     const expiryThresholdDays = getRoomExpiryThreshold(state);
     res.json({
       ...state,
+      shoppingList: withShoppingStatus(state.shoppingList),
       expiryThresholdDays,
       fridgeItems: withExpiry(state.fridgeItems, now(), expiryThresholdDays),
       settlement: getSettlement(state),
@@ -377,14 +381,14 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
   });
 
   // 다음 장보기 목록
-  api.get("/shopping-list", (req, res) => res.json(getStore(req).get().shoppingList));
+  api.get("/shopping-list", (req, res) => res.json(withShoppingStatus(getStore(req).get().shoppingList)));
 
   api.post("/shopping-list", async (req, res) => {
     const name = req.body?.name;
     if (typeof name !== "string" || name.trim() === "" || name.trim().length > 50) {
       throw new HttpError(400, "품목 이름은 1~50자로 입력해 주세요.");
     }
-    const created = { id: randomUUID(), name: name.trim() };
+    const created = { id: randomUUID(), name: name.trim(), completed: false };
     await getStore(req).update((s) => {
       if (s.shoppingList.some((i) => normalizeName(i.name) === normalizeName(name))) {
         throw new HttpError(409, "이미 장보기 목록에 있는 품목입니다.");
@@ -392,6 +396,20 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
       return { ...s, shoppingList: [...s.shoppingList, created] };
     });
     res.status(201).json(created);
+  });
+
+  api.patch("/shopping-list/:id", async (req, res) => {
+    const completed = req.body?.completed;
+    if (typeof completed !== "boolean") throw new HttpError(400, "구매 완료 여부는 true 또는 false로 입력해 주세요.");
+
+    let updated;
+    await getStore(req).update((s) => {
+      const item = s.shoppingList.find((i) => i.id === req.params.id);
+      if (!item) throw new HttpError(404, "품목을 찾을 수 없습니다.");
+      updated = { ...item, completed };
+      return { ...s, shoppingList: s.shoppingList.map((i) => i.id === item.id ? updated : i) };
+    });
+    res.json(updated);
   });
 
   api.delete("/shopping-list/:id", async (req, res) => {

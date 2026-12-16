@@ -68,6 +68,7 @@ const elements = {
   fridgeList: document.querySelector("#fridge-list"),
   shoppingForm: document.querySelector("#shopping-form"),
   shoppingItemName: document.querySelector("#shopping-item-name"),
+  shoppingDuplicate: document.querySelector("#shopping-duplicate"),
   shoppingCount: document.querySelector("#shopping-count"),
   shoppingList: document.querySelector("#shopping-list"),
   featureMenu: document.querySelector("#feature-menu"),
@@ -101,6 +102,7 @@ let expiryThresholdDays = Number(elements.fridgeExpiryThreshold.value);
 let fridgeThresholdPending = false;
 let fridgeEditItem;
 let shoppingList = [];
+let shoppingInputVersion = 0;
 let settlement;
 let groceryDraftItems = [];
 let receiptTotalAmount;
@@ -898,6 +900,32 @@ function updateFridgeItemStatus(itemId, status) {
   void runApiAction(() => api.setFridgeStatus(itemId, status));
 }
 
+async function changeShoppingStatus(item, checkbox) {
+  const roomCode = activeRoomCode;
+  checkbox.disabled = true;
+  try {
+    const updated = await api.setShoppingItemCompleted(item.id, checkbox.checked);
+    if (roomCode !== activeRoomCode) return;
+    const current = shoppingList.find((i) => i.id === item.id);
+    if (current) current.completed = updated.completed;
+    checkbox.checked = updated.completed;
+    if (!checkbox.isConnected) renderShoppingList();
+    showNotice("");
+  } catch (error) {
+    if (roomCode !== activeRoomCode) return;
+    checkbox.checked = item.completed === true;
+    showNotice(error.message);
+    // 응답만 유실됐거나 다른 구성원이 삭제했을 수 있어 서버 상태를 다시 확인한다.
+    const items = await api.getShoppingList().catch(() => null);
+    if (items && roomCode === activeRoomCode) {
+      shoppingList = items;
+      renderShoppingList();
+    }
+  } finally {
+    checkbox.disabled = false;
+  }
+}
+
 function renderShoppingList() {
   elements.shoppingList.replaceChildren();
   elements.shoppingCount.textContent = `${shoppingList.length}개`;
@@ -911,7 +939,16 @@ function renderShoppingList() {
 
   shoppingList.forEach((item) => {
     const row = createElement("div", "shopping-item");
-    row.append(createElement("span", "shopping-item-name", item.name));
+    const label = createElement("label", "shopping-item-label");
+    const checkbox = createElement("input", "shopping-item-checkbox");
+    checkbox.type = "checkbox";
+    checkbox.checked = item.completed === true;
+    checkbox.setAttribute("aria-label", `${item.name} 구매 완료`);
+    checkbox.addEventListener("change", () => {
+      void changeShoppingStatus(item, checkbox);
+    });
+    label.append(checkbox, createElement("span", "shopping-item-name", item.name));
+    row.append(label);
     const removeButton = createElement("button", "delete-expense", "×");
     removeButton.type = "button";
     removeButton.setAttribute("aria-label", `${item.name} 장보기 목록에서 삭제`);
@@ -962,6 +999,7 @@ async function enterRoom(code, notice = elements.roomEntryNotice) {
 }
 
 function showFeaturePage() {
+  clearShoppingDuplicate();
   const route = window.location.hash.replace("#", "");
   for (const link of elements.featureShortcuts) {
     if (activeRoomCode && link.hash === window.location.hash) {
@@ -1404,20 +1442,35 @@ elements.fridgeStatsPeriod.addEventListener("change", async () => {
   }
 });
 
+function clearShoppingDuplicate() {
+  // 입력이나 화면이 바뀐 뒤 도착한 이전 요청의 응답은 표시하지 않는다.
+  shoppingInputVersion += 1;
+  elements.shoppingDuplicate.hidden = true;
+}
+
+elements.shoppingItemName.addEventListener("input", clearShoppingDuplicate);
+
 elements.shoppingForm.addEventListener("submit", (event) => {
   event.preventDefault();
+  clearShoppingDuplicate();
   const name = elements.shoppingItemName.value.trim();
   if (!name) {
     showNotice("장보기 목록에 추가할 품목을 입력해 주세요.");
     return;
   }
   if (isShoppingItemListed(name)) {
-    showNotice("이미 장보기 목록에 있는 품목입니다.");
+    elements.shoppingDuplicate.hidden = false;
     return;
   }
+  const version = shoppingInputVersion;
   void runApiAction(async () => {
-    await api.addShoppingItem(name);
-    elements.shoppingItemName.value = "";
+    try {
+      await api.addShoppingItem(name);
+      if (version === shoppingInputVersion) elements.shoppingItemName.value = "";
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      if (version === shoppingInputVersion) elements.shoppingDuplicate.hidden = false;
+    }
   });
 });
 

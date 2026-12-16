@@ -55,3 +55,24 @@ test("프런트 API: 현재 방 코드를 데이터 요청 헤더에 포함한�
     globalThis.fetch = originalFetch;
   }
 });
+
+test("프런트 API: 장보기 구매 상태를 방 코드와 함께 PATCH하고 실패를 전달한다", async () => {
+  const originalFetch = globalThis.fetch;
+  api.setRoomCode("ABC123");
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, "/api/shopping-list/a%2Fb");
+      assert.equal(options.method, "PATCH");
+      assert.equal(options.headers["X-Room-Code"], "ABC123");
+      assert.equal(options.headers["Content-Type"], "application/json");
+      assert.deepEqual(JSON.parse(options.body), { completed: false });
+      return Response.json({ id: "a/b", completed: false });
+    };
+    assert.deepEqual(await api.setShoppingItemCompleted("a/b", false), { id: "a/b", completed: false });
+    globalThis.fetch = async () => Response.json({ error: "품목을 찾을 수 없습니다." }, { status: 404 });
+    await assert.rejects(api.setShoppingItemCompleted("a/b", true), { status: 404 });
+  } finally {
+    api.setRoomCode("");
+    globalThis.fetch = originalFetch;
+  }
+});

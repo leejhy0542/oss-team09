@@ -219,3 +219,41 @@ test("지출 API는 참여자 비율을 저장하고 정산 잔액에 적용한�
   assert.equal(after["민지"] - before["민지"], 7499);
   assert.equal(after["서준"] - before["서준"], -7499);
 });
+
+test("장보기 구매 완료와 취소는 반복해도 같은 상태를 유지한다", async () => {
+  const created = await call("POST", "/shopping-list", { name: "양배추", completed: true });
+  assert.equal(created.status, 201);
+  const item = created.body;
+  assert.equal(item.completed, false);
+  const path = `/shopping-list/${item.id}`;
+  for (const completed of [true, true, false, false]) {
+    const result = await call("PATCH", path, { completed });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body, { ...item, completed });
+    const list = (await call("GET", "/shopping-list")).body;
+    assert.deepEqual(list.find((i) => i.id === item.id), result.body);
+    assert.equal((await call("POST", "/shopping-list", { name: " 양배추 " })).status, 409);
+  }
+  assert.equal((await call("DELETE", path)).status, 204);
+  assert.equal((await call("PATCH", path, { completed: true })).status, 404);
+});
+
+test("장보기 구매 상태는 Boolean만 허용하고 잘못된 요청은 기존 상태를 보존한다", async () => {
+  const { id } = (await call("POST", "/shopping-list", { name: "단호박" })).body;
+  const path = `/shopping-list/${id}`;
+  assert.equal((await call("PATCH", path, { completed: true })).status, 200);
+  for (const completed of [undefined, null, 0, 1, "false", "true", [], {}]) {
+    assert.equal((await call("PATCH", path, { completed })).status, 400);
+  }
+  const list = (await call("GET", "/state")).body.shoppingList;
+  assert.equal(list.find((i) => i.id === id).completed, true);
+  assert.equal((await call("DELETE", path)).status, 204);
+  assert.equal((await call("DELETE", path)).status, 404);
+});
+
+test("구매 완료한 장보기 품목도 냉장고에 등록하면 자동으로 제거된다", async () => {
+  const { id } = (await call("POST", "/shopping-list", { name: "파프리카" })).body;
+  assert.equal((await call("PATCH", `/shopping-list/${id}`, { completed: true })).status, 200);
+  assert.equal((await call("POST", "/fridge", { name: "파프리카" })).status, 201);
+  assert.ok(!(await call("GET", "/shopping-list")).body.some((i) => i.id === id));
+});
