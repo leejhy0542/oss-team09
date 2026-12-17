@@ -5,6 +5,7 @@ import {
 } from "./Calcul.js";
 import { api } from "./api.js";
 import { bindMenuSuggestion } from "./menu-suggestion.js";
+import { bindSettlementCopy } from "./settlement-share.js";
 const wonFormatter = new Intl.NumberFormat("ko-KR");
 
 const elements = {
@@ -42,6 +43,7 @@ const elements = {
   addMember: document.querySelector("#add-member"),
   memberBalances: document.querySelector("#member-balances"),
   transferCount: document.querySelector("#transfer-count"),
+  copySettlement: document.querySelector("#copy-settlement"),
   transferList: document.querySelector("#transfer-list"),
   completedTransferCount: document.querySelector("#completed-transfer-count"),
   completedTransferList: document.querySelector("#completed-transfer-list"),
@@ -402,6 +404,7 @@ function renderSettlement() {
   try {
     const { balances, transfers, completedTransfers: completed } = settlement;
     elements.transferCount.textContent = `${transfers.length}건`;
+    elements.copySettlement.disabled = transfers.length === 0;
     elements.completedTransferCount.textContent = `${completed.length}건`;
 
     members.forEach((name) => {
@@ -1571,6 +1574,11 @@ bindMenuSuggestion({
   button: elements.menuSuggestionButton,
   result: elements.menuSuggestionText,
   getContext: () => `${activeRoomCode}:${expiryThresholdDays}`,
+});
+bindSettlementCopy({
+  button: elements.copySettlement,
+  getTransfers: () => settlement?.transfers ?? [],
+  onError: showNotice,
 });
 
 if (activeRoomCode) {

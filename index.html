@@ -295,7 +295,10 @@
             <div class="transfer-section">
               <div class="transfer-heading">
                 <h3>대기 중인 송금</h3>
-                <span id="transfer-count" class="transfer-count">0건</span>
+                <div class="transfer-heading-actions">
+                  <span id="transfer-count" class="transfer-count">0건</span>
+                  <button id="copy-settlement" class="small-action-button" type="button" disabled>정산 내용 복사</button>
+                </div>
               </div>
               <p class="settlement-hint">각 송금 행에서 실제 송금을 마친 건만 개별 완료 처리할 수 있어요.</p>
               <div id="transfer-list" class="transfer-list"></div>

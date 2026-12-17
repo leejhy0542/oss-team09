@@ -1005,6 +1005,22 @@ a:focus-visible {
   font-weight: 600;
 }
 
+.transfer-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.transfer-heading-actions .small-action-button:disabled {
+  border-color: #eef1ed;
+  color: #a7b0a9;
+  cursor: not-allowed;
+}
+
+.transfer-heading-actions .small-action-button:disabled:hover {
+  background: #fff;
+}
+
 .transfer-count,
 .member-count {
   color: #8b978e;
