@@ -89,7 +89,7 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
 
   api.post("/rooms/demo", async (req, res) => {
     if (!rooms) throw new HttpError(503, "데모 방을 사용하려면 서버에 Firebase를 설정해 주세요.");
-    res.status(201).json(await rooms.createRoom(createDemoState()));
+    res.status(201).json(await rooms.createRoom(createDemoState(now())));
   });
 
   api.get("/rooms/:code", async (req, res) => {

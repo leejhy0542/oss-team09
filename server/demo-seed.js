@@ -1,19 +1,17 @@
-import { DAY_MS } from "./rules.js";
+import { DAY_MS, todayInSeoul } from "./rules.js";
 import { createDefaultState } from "./store.js";
 
-// 12월 15일 기준으로 구매일과 소비기한을 맞춤
-const DEMO_DATE = "2026-12-15";
-const DEMO_TIMESTAMP = `${DEMO_DATE}T12:00:00+09:00`;
-
-function expirationDateAfter(days) {
-  const start = Date.parse(`${DEMO_DATE}T00:00:00Z`);
+function expirationDateAfter(today, days) {
+  const start = Date.parse(`${today}T00:00:00Z`);
   return new Date(start + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-export function createDemoState() {
+// 새 데모 방은 생성한 날을 기준으로 임박 식품을 체험할 수 있게 한다.
+export function createDemoState(now = new Date()) {
   const state = createDefaultState();
   const members = ["도윤", "준석", "지훈"];
-  const timestamp = new Date(DEMO_TIMESTAMP).toISOString();
+  const today = todayInSeoul(now);
+  const timestamp = now.toISOString();
   const expenses = [
     { id: "demo-utilities", title: "전기, 수도 요금", amount: 39000, category: "공과금", payer: "도윤" },
     { id: "demo-groceries", title: "주말 마트 장보기", amount: 51000, category: "장보기", payer: "준석" },
@@ -32,7 +30,7 @@ export function createDemoState() {
     { id: "demo-pasta", name: "스파게티 면", owner: "준석", storageType: "room-temperature", days: 30 },
   ].map(({ days, ...item }) => ({
     ...item,
-    expirationDate: expirationDateAfter(days),
+    expirationDate: expirationDateAfter(today, days),
     purchasedAt: timestamp,
     expenseId: "",
     status: "available",
