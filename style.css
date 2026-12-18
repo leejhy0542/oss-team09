@@ -1195,6 +1195,30 @@ a:focus-visible {
   font-size: 11px;
 }
 
+.expense-filter {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.expense-filter-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.expense-filter-controls .select-input {
+  min-width: 0;
+  padding-right: 32px;
+}
+
+.expense-filter-summary {
+  margin: 0;
+  color: #45554b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .expense-list {
   gap: 0;
 }

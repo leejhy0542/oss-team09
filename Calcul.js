@@ -23,6 +23,16 @@ export function getExpiryInfo(expirationDate) {
   return { label: "여유", className: "expiry-fresh", sortOrder: 2 };
 }
 
+//지출 내역 검색과 카테고리 필터
+export function filterExpenses(expenses, keyword = "", category = "") {
+  const search = keyword.trim().toLowerCase();
+
+  return expenses.filter((expense) =>
+    expense.title.toLowerCase().includes(search) &&
+    (category === "" || (expense.category ?? "기타") === category),
+  );
+}
+
 //월별 카테고리 소비 합계 함수
 export const DEFAULT_EXPENSE_CATEGORIES = ["공과금", "월세", "식비", "생활용품", "기타"];
 const monthFormatter = new Intl.DateTimeFormat("en-US", {

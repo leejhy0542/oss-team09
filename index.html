@@ -319,6 +319,20 @@
                 전체 삭제
               </button>
             </div>
+            <div class="expense-filter">
+            <label class="visually-hidden" for="expense-search">지출명 검색</label>
+            <input id="expense-search" class="text-input" type="search" placeholder="지출명 검색" />
+
+            <div class="expense-filter-controls">
+              <label class="visually-hidden" for="expense-category-filter">카테고리 필터</label>
+              <select id="expense-category-filter" class="text-input select-input">
+                <option value="">전체 카테고리</option>
+              </select>
+              <button id="reset-expense-filter" class="secondary-button" type="button">초기화</button>
+            </div>
+
+            <p id="expense-filter-summary" class="expense-filter-summary" aria-live="polite"></p>
+          </div>
             <div id="expense-list" class="expense-list"></div>
           </section>
 

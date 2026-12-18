@@ -2,6 +2,7 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   calculateMonthlySpendingSummary,
   calculateShares,
+  filterExpenses,
 } from "./Calcul.js";
 import { api } from "./api.js";
 import { bindMenuSuggestion } from "./menu-suggestion.js";
@@ -46,6 +47,10 @@ const elements = {
   completedTransferCount: document.querySelector("#completed-transfer-count"),
   completedTransferList: document.querySelector("#completed-transfer-list"),
   expenseList: document.querySelector("#expense-list"),
+  expenseSearch: document.querySelector("#expense-search"),
+  expenseCategoryFilter: document.querySelector("#expense-category-filter"),
+  resetExpenseFilter: document.querySelector("#reset-expense-filter"),
+  expenseFilterSummary: document.querySelector("#expense-filter-summary"),
   clearExpenses: document.querySelector("#clear-expenses"),
   monthlyCategoryTotals: document.querySelector("#monthly-category-totals"),
   fridgeCount: document.querySelector("#fridge-count"),
@@ -377,6 +382,27 @@ function renderExpenseCategories() {
   elements.expenseCategory.value = expenseCategories.includes(selectedCategory)
     ? selectedCategory
     : "기타";
+
+    const selectedFilter = elements.expenseCategoryFilter.value;
+
+    const filterCategories = [...new Set([
+      ...expenseCategories,
+      ...expenses.map((expense) => expense.category ?? "기타"),
+    ])];
+
+    const allOption = createElement("option", "", "전체 카테고리");
+    allOption.value = "";
+    elements.expenseCategoryFilter.replaceChildren(allOption);
+
+    filterCategories.forEach((category) => {
+      const option = createElement("option", "", category);
+      option.value = category;
+      elements.expenseCategoryFilter.append(option);
+    });
+
+    elements.expenseCategoryFilter.value = filterCategories.includes(selectedFilter)
+      ? selectedFilter
+      : "";
 }
 
 function completeTransfer(from, to, amount) {
@@ -507,6 +533,17 @@ function renderExpenses() {
   elements.expenseList.replaceChildren();
   elements.clearExpenses.hidden = expenses.length === 0;
 
+  const keyword = elements.expenseSearch.value;
+  const category = elements.expenseCategoryFilter.value;
+  const filtered = filterExpenses(expenses, keyword, category);
+
+  const total = filtered.reduce(
+    (sum, expense) => sum + BigInt(expense.amount), 0n
+  );
+
+  elements.expenseFilterSummary.textContent =
+    `${filtered.length}건 · 합계 ${formatWon(total)}`;
+
   if (expenses.length === 0) {
     elements.expenseList.append(
       createElement("p", "empty-state", "아직 지출 내역이 없어요. 첫 지출을 기록해 보세요."),
@@ -514,7 +551,14 @@ function renderExpenses() {
     return;
   }
 
-  [...expenses].reverse().forEach((expense) => {
+  if (filtered.length === 0) {
+    elements.expenseList.append(
+      createElement("p", "empty-state", "검색 조건과 일치하는 지출 내역이 없어요."),
+    );
+    return;
+  }
+
+  [...filtered].reverse().forEach((expense) => {
     const row = createElement("article", "expense-row");
     const info = createElement("div", "expense-info");
     info.append(createElement("p", "expense-title", expense.title));
@@ -1421,6 +1465,20 @@ elements.shoppingForm.addEventListener("submit", (event) => {
   });
 });
 
+function resetExpenseFilter() {
+  elements.expenseSearch.value = "";
+  elements.expenseCategoryFilter.value = "";
+}
+
+elements.expenseSearch.addEventListener("input", renderExpenses);
+
+elements.expenseCategoryFilter.addEventListener("change", renderExpenses);
+
+elements.resetExpenseFilter.addEventListener("click", () => {
+  resetExpenseFilter();
+  renderExpenses();
+});
+
 elements.clearExpenses.addEventListener("click", () => {
   if (expenses.length === 0 || !window.confirm("모든 지출 기록을 삭제할까요?")) {
     return;
@@ -1549,6 +1607,7 @@ elements.fridgeEditForm.addEventListener("submit", (event) => {
 elements.leaveRoom.addEventListener("click", () => {
   activeRoomCode = "";
   api.setRoomCode("");
+  resetExpenseFileter();
   elements.receiptPayment.hidden = true;
   elements.fridgeExpiryThreshold.disabled = true;
   elements.fridgeEditDialog.close();

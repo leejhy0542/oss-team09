@@ -6,6 +6,7 @@ import {
   calculateMinimumTransfers,
   calculateShares,
   getExpiryInfo,
+  filterExpenses,
 } from "../Calcul.js";
 import {
   calculateBalances,
@@ -241,4 +242,21 @@ test("다 먹음·폐기 식품은 바꾼 지 7일이 지나면 목록에서 빠
   assert.equal(isFridgeItemVisible(item("available"), now), true);
   assert.equal(isFridgeItemVisible(item("consumed", "2026-11-10T00:00:00Z"), now), true);
   assert.equal(isFridgeItemVisible(item("discarded", "2026-11-09T00:00:00Z"), now), false);
+});
+
+test("지출 내역: 검색어와 카테고리를 함께 적용한다", () => {
+  const expenses = [
+    { title: "마트 장보기", category: "식비", amount: 2000 },
+    { title: "마트 휴지", category: "생활용품", amount: 3000 },
+    { title: "점심", category: "식비", amount: 5000 },
+    { title: "Coffee", category: "식비", amount: 4000 },
+    { title: "기록", amount: 1000 },
+  ];
+
+  assert.deepEqual(filterExpenses(expenses, " 마트 ", "식비"), [expenses[0]]);
+  assert.deepEqual(filterExpenses(expenses, "coffee"), [expenses[3]]);
+  assert.deepEqual(filterExpenses(expenses, "", "기타"), [expenses[4]]);
+  assert.deepEqual(filterExpenses(expenses), expenses);
+  assert.deepEqual(filterExpenses(expenses, "없는 항목"), []);
+  assert.equal(expenses.length, 5);
 });
