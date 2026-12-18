@@ -64,6 +64,8 @@ export const api = {
   setFridgeExpiryThreshold: (expiryThresholdDays) =>
     request("PATCH", "/fridge/settings", { expiryThresholdDays }),
   updateFridgeItem: (id, item) => request("PATCH", `/fridge/${encodeURIComponent(id)}`, item),
+    consumeFridgeItem: (id, count = 1) =>
+    request("POST", `/fridge/${encodeURIComponent(id)}/consume`, { count }),
   deleteFridgeItem: (id) => request("DELETE", `/fridge/${encodeURIComponent(id)}`),
   setFridgeStatus: (id, status) => request("PATCH", `/fridge/${encodeURIComponent(id)}`, { status }),
   getFridgeStats: (period = "all") =>

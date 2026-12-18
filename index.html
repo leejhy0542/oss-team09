@@ -230,6 +230,19 @@
                       autocomplete="off"
                     >
                   </div>
+                  <div class="grocery-entry-option grocery-entry-quantity">
+                    <label for="grocery-quantity">수량</label>
+                    <input
+                      id="grocery-quantity"
+                      class="text-input"
+                      type="number"
+                      min="1"
+                      max="99"
+                      step="1"
+                      value="1"
+                      inputmode="numeric"
+                    >
+                  </div>
                   <div class="grocery-entry-option">
                     <label for="grocery-expiration">소비기한 (선택)</label>
                     <input id="grocery-expiration" class="text-input date-input" type="date">
@@ -434,6 +447,8 @@
         <input id="fridge-edit-name" class="text-input" name="name" type="text" maxlength="50" required autofocus>
         <label class="field-label" for="fridge-edit-expiration">소비기한 (선택)</label>
         <input id="fridge-edit-expiration" class="text-input" name="expirationDate" type="date" max="9999-12-31">
+        <label class="field-label" for="fridge-edit-quantity">남은 수량</label>
+        <input id="fridge-edit-quantity" class="text-input" name="quantity" type="number" min="1" max="99" step="1" inputmode="numeric" required>
         <label class="field-label" for="fridge-edit-storage">보관 방식</label>
         <select id="fridge-edit-storage" class="text-input select-input" name="storageType">
           <option value="refrigerated">냉장 보관</option>

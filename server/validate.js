@@ -31,6 +31,17 @@ export function validateOwner(owner, members) {
   return owner;
 }
 
+// 수량: 1~99개 정수. 보내지 않으면 1개로 본다.
+export const MAX_FRIDGE_QUANTITY = 99;
+
+export function validateQuantity(quantity, message = `수량은 1~${MAX_FRIDGE_QUANTITY} 사이의 정수로 입력해 주세요.`) {
+  const value = quantity ?? 1;
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_FRIDGE_QUANTITY) {
+    throw bad(message);
+  }
+  return value;
+}
+
 export function validateGroceryItem(item, members = []) {
   if (!item || typeof item !== "object") throw bad("식품 정보가 올바르지 않습니다.");
   if (!isName(item.name, 50)) throw bad("식품 이름은 1~50자로 입력해 주세요.");
@@ -42,8 +53,15 @@ export function validateGroceryItem(item, members = []) {
   if (!["refrigerated", "room-temperature"].includes(storageType)) {
     throw bad("보관 방법은 냉장 또는 실온이어야 합니다.");
   }
+  const quantity = validateQuantity(item.quantity);
   const owner = validateOwner(item.owner, members);
-  return { name: item.name.trim(), expirationDate, storageType, ...(owner === undefined ? {} : { owner }) };
+  return {
+    name: item.name.trim(),
+    quantity,
+    expirationDate,
+    storageType,
+    ...(owner === undefined ? {} : { owner }),
+  };
 }
 
 export function validateExpense(

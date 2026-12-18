@@ -21,6 +21,7 @@ const elements = {
   groceryName: document.querySelector("#grocery-name"),
   groceryExpiration: document.querySelector("#grocery-expiration"),
   groceryStorageType: document.querySelector("#grocery-storage-type"),
+  groceryQuantity: document.querySelector("#grocery-quantity"),
   addGroceryItem: document.querySelector("#add-grocery-item"),
   groceryDraftList: document.querySelector("#grocery-draft-list"),
   groceryDraftHeader: document.querySelector("#grocery-draft-header"),
@@ -126,6 +127,20 @@ function isValidDate(value) {
     date.getUTCMonth() === month - 1 &&
     date.getUTCDate() === day
   );
+}
+
+// 수량은 1~99개 정수만 받는다 (서버 validate.js와 같은 규칙)
+const MAX_FRIDGE_QUANTITY = 99;
+
+function parseQuantity(value) {
+  const text = String(value ?? "").trim();
+  if (!/^\d+$/.test(text)) return null;
+  const quantity = Number(text);
+  return quantity >= 1 && quantity <= MAX_FRIDGE_QUANTITY ? quantity : null;
+}
+
+function getItemQuantity(item) {
+  return Number.isSafeInteger(item.quantity) && item.quantity > 0 ? item.quantity : 1;
 }
 
 function showNotice(message) {
@@ -674,6 +689,19 @@ function renderGroceryDrafts() {
       item.expirationDate = date.value;
     });
 
+    const quantity = createElement("input", "grocery-draft-field grocery-draft-quantity");
+    quantity.type = "number";
+    quantity.min = "1";
+    quantity.max = String(MAX_FRIDGE_QUANTITY);
+    quantity.step = "1";
+    quantity.inputMode = "numeric";
+    quantity.required = true;
+    quantity.value = String(item.quantity ?? 1);
+    quantity.setAttribute("aria-label", `${index + 1}번째 품목 수량`);
+    quantity.addEventListener("input", () => {
+      item.quantity = quantity.value;
+    });
+
     const removeButton = createElement("button", "delete-expense", "×");
     removeButton.type = "button";
     removeButton.setAttribute("aria-label", `${item.name} 품목 빼기`);
@@ -690,7 +718,7 @@ function renderGroceryDrafts() {
       item.owner = owner.value;
     });
 
-    row.append(name, date, storage, owner, removeButton);
+    row.append(name, quantity, date, storage, owner, removeButton);
     elements.groceryDraftList.append(row);
   });
 }
@@ -740,6 +768,10 @@ function renderFridge() {
         storageType === "room-temperature" ? "실온 보관" : "냉장 보관",
       ),
     );
+    const quantity = getItemQuantity(item);
+    if (item.status === "available") {
+      nameLine.append(createElement("span", "quantity-badge", `${quantity}개`));
+    }
     details.append(nameLine);
     const purchasedAt = new Date(item.purchasedAt);
     const purchasedDate = Number.isNaN(purchasedAt.getTime())
@@ -763,7 +795,20 @@ function renderFridge() {
       };
       nameLine.append(createElement("span", `expiry-badge expiry-${status}`, expiryLabels[status]));
 
-      const consumeButton = createElement("button", "small-action-button", "다 먹음");
+      if (quantity > 1) {
+        const consumeOneButton = createElement("button", "small-action-button", "1개 먹음");
+        consumeOneButton.type = "button";
+        consumeOneButton.setAttribute("aria-label", `${item.name} 1개 먹음, 남은 수량 ${quantity}개`);
+        consumeOneButton.addEventListener("click", () => {
+          consumeOneButton.disabled = true;
+          void runApiAction(() => api.consumeFridgeItem(item.id, 1)).finally(() => {
+            consumeOneButton.disabled = false;
+          });
+        });
+        actions.append(consumeOneButton);
+      }
+
+      const consumeButton = createElement("button", "small-action-button", quantity > 1 ? "모두 먹음" : "다 먹음");
       consumeButton.type = "button";
       consumeButton.addEventListener("click", () => {
         updateFridgeItemStatus(item.id, "consumed");
@@ -829,6 +874,12 @@ function openFridgeEditor(item) {
   const fields = elements.fridgeEditForm.elements;
   fields.name.value = item.name;
   fields.expirationDate.value = item.expirationDate ?? "";
+  fields.quantity.value = String(getItemQuantity(item));
+  // 다 먹음·폐기한 식품은 수량을 바꿀 수 없다. 취소해서 보관 중으로 되돌린 뒤 수정한다.
+  fields.quantity.disabled = item.status !== "available";
+  fields.quantity.title = fields.quantity.disabled
+    ? "보관 중인 식품만 수량을 바꿀 수 있어요. 먼저 취소를 눌러 주세요."
+    : "";
   fields.storageType.value = item.storageType ?? "refrigerated";
   fillOwnerOptions(fields.owner, item.owner ?? "");
   fridgeEditItem = { id: item.id, initial: Object.fromEntries(new FormData(elements.fridgeEditForm)) };
@@ -1282,11 +1333,18 @@ elements.addGroceryItem.addEventListener("click", () => {
     elements.groceryName.focus();
     return;
   }
+  const quantity = parseQuantity(elements.groceryQuantity.value);
+  if (quantity === null) {
+    showNotice(`수량은 1~${MAX_FRIDGE_QUANTITY} 사이의 정수로 입력해 주세요.`);
+    elements.groceryQuantity.focus();
+    return;
+  }
 
   groceryDraftItems = [
     ...groceryDraftItems,
     {
       name,
+      quantity,
       expirationDate: elements.groceryExpiration.value,
       storageType: elements.groceryStorageType.value,
       owner: elements.groceryOwner.value,
@@ -1295,6 +1353,7 @@ elements.addGroceryItem.addEventListener("click", () => {
   ];
   elements.groceryName.value = "";
   elements.groceryExpiration.value = "";
+  elements.groceryQuantity.value = "1";
   showNotice("");
   renderGroceryDrafts();
   elements.groceryName.focus();
@@ -1375,12 +1434,19 @@ elements.groceryForm.addEventListener("submit", (event) => {
     elements.groceryDraftList.children[invalidNameIndex].querySelector(".grocery-draft-name").focus();
     return;
   }
+  const invalidQuantityIndex = groceryDraftItems.findIndex(({ quantity }) => parseQuantity(quantity ?? 1) === null);
+  if (invalidQuantityIndex !== -1) {
+    showNotice(`수량은 1~${MAX_FRIDGE_QUANTITY} 사이의 정수로 입력해 주세요.`);
+    elements.groceryDraftList.children[invalidQuantityIndex].querySelector(".grocery-draft-quantity").focus();
+    return;
+  }
   for (const date of elements.groceryDraftList.querySelectorAll('input[type="date"]')) {
     if (!date.reportValidity()) return;
   }
 
-  const items = groceryDraftItems.map(({ name, expirationDate, storageType, owner }) => ({
+  const items = groceryDraftItems.map(({ name, quantity, expirationDate, storageType, owner }) => ({
     name: name.trim(),
+    quantity: parseQuantity(quantity ?? 1),
     expirationDate,
     storageType,
     owner,
@@ -1539,6 +1605,15 @@ elements.fridgeEditForm.addEventListener("submit", (event) => {
   const values = Object.fromEntries(new FormData(elements.fridgeEditForm));
   values.name = values.name.trim();
   const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== edit.initial[key]));
+  if ("quantity" in changes) {
+    const quantity = parseQuantity(changes.quantity);
+    if (quantity === null) {
+      elements.fridgeEditError.textContent = `수량은 1~${MAX_FRIDGE_QUANTITY} 사이의 정수로 입력해 주세요.`;
+      elements.fridgeEditForm.elements.quantity.focus();
+      return;
+    }
+    changes.quantity = quantity;
+  }
   if (Object.keys(changes).length === 0) {
     elements.fridgeEditDialog.close();
     return;
