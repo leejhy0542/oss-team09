@@ -354,6 +354,16 @@
                 </select>
               </label>
             </div>
+            
+            <label class="fridge-threshold" for="fridge-sort">
+              정렬 기준
+              <select id="fridge-sort" class="text-input select-input">
+                <option value="default">기본순</option>
+                <option value="asc">소비기한 임박순</option>
+                <option value="desc">소비기한 여유순</option>
+              </select>
+            </label>
+
             <div id="fridge-list" class="fridge-list"></div>
             <section class="menu-suggestion" aria-labelledby="menu-suggestion-title">
               <div class="menu-suggestion-heading">

@@ -49,6 +49,7 @@ const elements = {
   clearExpenses: document.querySelector("#clear-expenses"),
   monthlyCategoryTotals: document.querySelector("#monthly-category-totals"),
   fridgeCount: document.querySelector("#fridge-count"),
+  fridgeSort: document.querySelector("#fridge-sort"),
   fridgeSummary: document.querySelector("#fridge-summary"),
   fridgeExpiryThreshold: document.querySelector("#fridge-expiry-threshold"),
   fridgeEditDialog: document.querySelector("#fridge-edit-dialog"),
@@ -726,7 +727,27 @@ function renderFridge() {
     return;
   }
 
-  const sortedItems = [...availableItems, ...fridgeItems.filter((item) => item.status !== "available")];
+  
+  const sortDirection = elements.fridgeSort.value;
+  const sortedAvailableItems = [...availableItems];
+  
+  if (sortDirection !== "default") {
+    sortedAvailableItems.sort((a, b) => {
+      if (!a.expirationDate && !b.expirationDate) return 0;
+      if (!a.expirationDate) return 1;
+      if (!b.expirationDate) return -1;
+  
+      return sortDirection === "asc"
+        ? a.expirationDate.localeCompare(b.expirationDate)
+        : b.expirationDate.localeCompare(a.expirationDate);
+    });
+  }
+  
+  const sortedItems = [
+    ...sortedAvailableItems,
+    ...fridgeItems.filter((item) => item.status !== "available"),
+  ];
+
   sortedItems.forEach((item) => {
     const row = createElement("article", "fridge-item");
     const details = createElement("div", "fridge-item-details");
@@ -1395,6 +1416,7 @@ elements.groceryForm.addEventListener("submit", (event) => {
 });
 
 // 기간을 바꾸면 사람별 냉장고 기록만 다시 받아온다
+elements.fridgeSort.addEventListener("change", renderFridge);
 elements.fridgeStatsPeriod.addEventListener("change", async () => {
   try {
     fridgeStats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
